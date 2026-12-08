@@ -97,14 +97,6 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             if (name === 'sensorsTab') populateSensorRomDropdown();
         }
 
-        // Показываем/скрываем выбор типа датчика при смене типа канала
-        document.addEventListener('change', function(e) {
-            if (e.target && e.target.id === 'newType') {
-                const sensorRow = document.getElementById('sensorTypeRow');
-                if (sensorRow) sensorRow.style.display = (e.target.value === 'sensor') ? 'block' : 'none';
-            }
-        });
-
         function getSensorName(rom) {
             const found = sensorNames.find(sn => sn.rom === rom);
             return found ? found.name : '';
@@ -329,7 +321,7 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             chBody.innerHTML = '';
             channels.forEach((ch, i) => {
                 const typeLabel = ch.type === 'sensor' 
-                    ? (ch.sensorType === 'ds18b20' ? 'DS18B20' : ch.sensorType === 'dht11' ? 'DHT11' : ch.sensorType === 'dht22' ? 'DHT22' : 'Датчик')
+                    ? (ch.sensorType === 'dht11' ? 'DHT11' : ch.sensorType === 'dht22' ? 'DHT22' : 'DS18B20')
                     : ({relay:'Реле', button:'Кнопка'}[ch.type] || ch.type);
                 chBody.innerHTML += `<tr>
                     <td>
@@ -349,7 +341,8 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                     condStr = (r.sensors || []).map((s, idx) => {
                         const sname = getSensorName(s.rom);
                         const modeOp = s.mode ? '≤' : '≥';
-                        return `${sname || s.rom} ${modeOp}${Number(s.target).toFixed(1)}°C (h:${Number(s.hysteresis).toFixed(1)})`;
+                        const unit = s.type === 'hum' ? '%' : '°C';
+                        return `${sname || s.rom} ${modeOp}${Number(s.target).toFixed(1)}${unit} (h:${Number(s.hysteresis).toFixed(1)})`;
                     }).join(combineLabel);
                 } else {
                     const typeLabel = r.condType === 'relay' ? 'Реле' : 'Кнопка';
@@ -396,11 +389,15 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
 
             let html = '';
             for (let i = 0; i < saved.length; i++) {
+                const srcVal = saved[i] ? saved[i].source : '';
+                const isHum = isSensor && srcVal && srcVal.endsWith('_h');
+                const targetLabel = isHum ? 'Цель %' : 'Цель °C';
+                const hystLabel = isHum ? 'Гистерезис %' : 'Гистерезис °C';
                 html += `<div class="row source-row" data-idx="${i}">
-                    <div class="col"><select id="srcSel${i}" class="src-sel"></select></div>
+                    <div class="col"><select id="srcSel${i}" class="src-sel" onchange="updateSensorLabels(${i})"></select></div>
                     ${isSensor ? `
-                    <div class="col" style="flex:0.5;"><input type="number" id="srcTarget${i}" class="src-target" placeholder="Цель °C" step="0.1"></div>
-                    <div class="col" style="flex:0.5;"><input type="number" id="srcHyst${i}" class="src-hyst" placeholder="Гистерезис" step="0.1" value="0.5"></div>
+                    <div class="col" style="flex:0.5;"><input type="number" id="srcTarget${i}" class="src-target" placeholder="${targetLabel}" step="0.1"></div>
+                    <div class="col" style="flex:0.5;"><input type="number" id="srcHyst${i}" class="src-hyst" placeholder="${hystLabel}" step="0.1" value="0.5"></div>
                     <div class="col" style="flex:0.3;"><select id="srcMode${i}" class="src-mode">
                         <option value="true">≤</option>
                         <option value="false">≥</option>
@@ -446,6 +443,21 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             }
         }
 
+        function updateSensorLabels(idx) {
+            const sel = document.getElementById(`srcSel${idx}`);
+            if (!sel) return;
+            const val = sel.value;
+            const isHum = val.endsWith('_h');
+            const tInp = document.getElementById(`srcTarget${idx}`);
+            const hInp = document.getElementById(`srcHyst${idx}`);
+            if (tInp) tInp.placeholder = isHum ? 'Цель %' : 'Цель °C';
+            if (hInp) hInp.placeholder = isHum ? 'Гистерезис %' : 'Гистерезис °C';
+        }
+
+        function getSensorTypeByRom(rom) {
+            return rom.endsWith('_h') ? 'hum' : 'temp';
+        }
+
         function collectSourceRowValues() {
             const type = document.getElementById('ruleCondType').value;
             const isSensor = type === 'sensor';
@@ -456,11 +468,13 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                     const tEl = document.getElementById(`srcTarget${i}`);
                     const hEl = document.getElementById(`srcHyst${i}`);
                     const mEl = document.getElementById(`srcMode${i}`);
+                    const rom = sel ? sel.value : '';
                     saved.push({
-                        source: sel ? sel.value : '',
+                        source: rom,
                         target: tEl ? tEl.value : '',
                         hyst: hEl ? hEl.value : '0.5',
-                        mode: mEl ? mEl.value : 'true'
+                        mode: mEl ? mEl.value : 'true',
+                        type: getSensorTypeByRom(rom)
                     });
                 } else {
                     saved.push({ source: sel ? sel.value : '' });
@@ -473,7 +487,7 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             if (currentSourceCount < 3) {
                 const saved = collectSourceRowValues();
                 const obj = document.getElementById('ruleCondType').value === 'sensor'
-                    ? { source: '', target: '', hyst: '0.5', mode: 'true' }
+                    ? { source: '', target: '', hyst: '0.5', mode: 'true', type: 'temp' }
                     : { source: '' };
                 saved.push(obj);
                 currentSourceCount = saved.length;
@@ -493,32 +507,33 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
         function editChannel(i) {
             editChannelIndex = i;
             const ch = channels[i];
-            document.getElementById('newType').value = ch.type;
+            // Формируем правильный value для select: "sensor-dht11" / "sensor-ds18b20" / "relay" / "button"
+            const typeVal = ch.type === 'sensor' ? (ch.type + '-' + (ch.sensorType || 'ds18b20')) : ch.type;
+            document.getElementById('newType').value = typeVal;
             document.getElementById('newPin').value = ch.pin;
             document.getElementById('newName').value = ch.name || '';
             document.getElementById('addChannelBtn').textContent = 'Обновить';
             populatePinDropdown();
-            // Показываем sensorType, если тип датчик
-            const sensorRow = document.getElementById('sensorTypeRow');
-            if (sensorRow) {
-                sensorRow.style.display = (ch.type === 'sensor') ? 'block' : 'none';
-                if (ch.type === 'sensor') {
-                    document.getElementById('newSensorType').value = ch.sensorType || 'ds18b20';
-                }
-            }
         }
 
         function addChannel() {
-            const type = document.getElementById('newType').value;
+            const rawType = document.getElementById('newType').value;
             const pin = parseInt(document.getElementById('newPin').value);
             const name = document.getElementById('newName').value.trim();
-            const sensorType = type === 'sensor' ? document.getElementById('newSensorType').value : '';
+            
+            // Парсим type: "sensor-dht11" → { type: "sensor", sensorType: "dht11" }
+            let type = rawType;
+            let sensorType = 'ds18b20';
+            if (rawType.startsWith('sensor-')) {
+                type = 'sensor';
+                sensorType = rawType.substring(7); // "dht11" или "dht22" или "ds18b20"
+            }
             
             if (editChannelIndex >= 0) {
                 channels[editChannelIndex].type = type;
                 channels[editChannelIndex].pin = pin;
                 channels[editChannelIndex].name = name;
-                channels[editChannelIndex].sensorType = sensorType || 'ds18b20';
+                channels[editChannelIndex].sensorType = sensorType;
                 editChannelIndex = -1;
                 document.getElementById('addChannelBtn').textContent = 'Добавить';
                 renderTables();
@@ -528,7 +543,7 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             }
             
             if (channels.some(c => c.pin === pin)) { alert('Пин занят!'); return; }
-            channels.push({ type, pin, name, sensorType: sensorType || 'ds18b20' });
+            channels.push({ type, pin, name, sensorType });
             renderTables();
             silentSave();
             showNotification('Канал «' + name + '» добавлен. Для инициализации пина нужна перезагрузка.', true);
@@ -572,12 +587,20 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             if ((r.condType || 'sensor') === 'sensor') {
                 const sensors = r.sensors || [];
                 currentSourceCount = Math.min(Math.max(sensors.length, 1), 3);
+                // Формируем saved с type для правильного рендеринга
+                const saved = sensors.map(sc => ({
+                    source: sc.rom,
+                    target: sc.target,
+                    hyst: sc.hysteresis,
+                    mode: sc.mode ? 'true' : 'false',
+                    type: sc.type || 'temp'
+                }));
+                updateRuleSource(saved);
             } else {
                 const pins = r.sourcePins || [];
                 currentSourceCount = Math.min(Math.max(pins.length, 1), 3);
+                updateRuleSource();
             }
-
-            updateRuleSource();
 
             setTimeout(() => {
                 const type = r.condType || 'sensor';
@@ -632,7 +655,8 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                         rom: row.source,
                         target: parseFloat(row.target) || 0,
                         hysteresis: parseFloat(row.hyst) || 0.5,
-                        mode: row.mode === 'true'
+                        mode: row.mode === 'true',
+                        type: row.type || 'temp'
                     });
                 }
                 if (sensors.length === 0) { alert("Добавьте хотя бы один датчик!"); return; }

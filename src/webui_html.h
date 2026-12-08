@@ -43,15 +43,10 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
                 <div class="col"><select id="newType">
                     <option value="relay">Реле</option>
                     <option value="button">Кнопка</option>
-                    <option value="sensor">Датчик (DS18B20)</option>
-                </select>
-                <div id="sensorTypeRow" style="display:none;margin-top:5px;">
-                    <select id="newSensorType">
-                        <option value="ds18b20">DS18B20</option>
-                        <option value="dht11">DHT11</option>
-                        <option value="dht22">DHT22</option>
-                    </select>
-                </div></div>
+                    <option value="sensor-ds18b20">Датчик (DS18B20)</option>
+                    <option value="sensor-dht11">Датчик (DHT11)</option>
+                    <option value="sensor-dht22">Датчик (DHT22)</option>
+                </select></div>
                 <div class="col"><select id="newPin">
                     <option value="5">D1 (GPIO5)</option>
                     <option value="4">D2 (GPIO4)</option>

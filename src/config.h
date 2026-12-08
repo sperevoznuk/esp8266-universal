@@ -26,7 +26,8 @@ struct SensorCondition {
     String rom;
     float target;
     float hysteresis;
-    bool mode;          // true = "+" (нагрев), false = "-" (охлаждение)
+    bool mode;          // true = "≤" (нагрев/увлажнение), false = "≥" (охлаждение/осушение)
+    String type = "temp"; // "temp" — температура, "hum" — влажность
     bool active = false; // Runtime: гистерезис каждого датчика (не сериализуется)
 };
 

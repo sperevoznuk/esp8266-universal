@@ -9,25 +9,46 @@ namespace logic {
 
     // Оценка одного датчика с собственным гистерезисом
     inline bool evaluateSensorCond(SensorCondition& sc) {
-        float t = sensors::getTempByRom(sc.rom);
-        if (t == -127.0) {
-            // Fail-safe: если датчик умер, считаем условие выполненным
-            return true;
+        float val;
+        if (sc.type == "hum") {
+            val = sensors::getHumidityByRom(sc.rom);
+            logf("DEBUG: sensorCond type=hum rom=%s val=%.1f target=%.1f hyst=%.1f mode=%d active=%d", 
+                sc.rom.c_str(), val, sc.target, sc.hysteresis, sc.mode, sc.active);
+            if (val < 0.0) {
+                logf("DEBUG: sensorCond FAILSAFE (val<0) -> true");
+                return true;
+            }
+        } else {
+            val = sensors::getTempByRom(sc.rom);
+            logf("DEBUG: sensorCond type=temp rom=%s val=%.1f target=%.1f hyst=%.1f mode=%d active=%d", 
+                sc.rom.c_str(), val, sc.target, sc.hysteresis, sc.mode, sc.active);
+            if (val == -127.0) {
+                logf("DEBUG: sensorCond FAILSAFE (val=-127) -> true");
+                return true;
+            }
         }
 
         if (sc.mode) {
-            // "≤" режим: включает когда t опустилась до target-hyst, выключает когда t поднялась до target+hyst
+            // "≤" режим: включает когда val опустилась до target-hyst, выключает когда val поднялась до target+hyst
             if (sc.active) {
-                return t < (sc.target + sc.hysteresis);
+                bool result = val < (sc.target + sc.hysteresis);
+                logf("DEBUG: sensorCond result=%d (active, val < target+hyst)", result);
+                return result;
             } else {
-                return t <= (sc.target - sc.hysteresis);
+                bool result = val <= (sc.target - sc.hysteresis);
+                logf("DEBUG: sensorCond result=%d (inactive, val <= target-hyst)", result);
+                return result;
             }
         } else {
-            // "≥" режим: включает когда t поднялась до target+hyst, выключает когда t опустилась до target-hyst
+            // "≥" режим: включает когда val поднялась до target+hyst, выключает когда val опустилась до target-hyst
             if (sc.active) {
-                return t > (sc.target - sc.hysteresis);
+                bool result = val > (sc.target - sc.hysteresis);
+                logf("DEBUG: sensorCond result=%d (active, val > target-hyst)", result);
+                return result;
             } else {
-                return t >= (sc.target + sc.hysteresis);
+                bool result = val >= (sc.target + sc.hysteresis);
+                logf("DEBUG: sensorCond result=%d (inactive, val >= target+hyst)", result);
+                return result;
             }
         }
     }

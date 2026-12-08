@@ -49,6 +49,17 @@ namespace sensors
     inline unsigned long conversionStartedAt = 0;
     inline bool conversionPending = false;
 
+    inline void debugDumpSensorNames() {
+        logf("DEBUG sensorNames:");
+        for (const auto &sn : g_config.sensorNames) {
+            logf("  rom=%s name=%s offset=%.1f", sn.rom.c_str(), sn.name.c_str(), sn.offset);
+        }
+        logf("DEBUG dhtSensors:");
+        for (const auto &d : dhtSensors) {
+            logf("  pin=%d temp=%.1f hum=%.1f", d.pin, d.temperature, d.humidity);
+        }
+    }
+
     inline void requestConversion() {
         for (auto &b : buses) {
             if (b.deviceCount > 0) b.dt->requestTemperatures();
@@ -147,6 +158,8 @@ namespace sensors
         }
         if (!buses.empty()) requestConversion(); 
 
+        debugDumpSensorNames(); // отладка: что загружено
+
         // Первый опрос DHT сразу
         for (auto &d : dhtSensors) {
             d.temperature = d.dht->readTemperature();
@@ -159,11 +172,14 @@ namespace sensors
     inline float getTempByRom(const String &rom) {
         auto it = tempCache.find(rom);
         if (it != tempCache.end()) return it->second;
-        // Поиск в DHT (rom = "DHT_D5")
+        // Поиск в DHT (rom = "DHT_13" или "DHT_13_h")
         if (rom.startsWith("DHT_")) {
-            uint8_t pin = rom.substring(4).toInt();
+            String pinStr = rom.substring(4);
+            int underscore = pinStr.indexOf('_');
+            if (underscore > 0) pinStr = pinStr.substring(0, underscore);
+            uint8_t pin = pinStr.toInt();
             for (const auto &d : dhtSensors) {
-                if (d.pin == pin) return d.temperature;
+                if (d.pin == pin) return d.temperature + getOffsetByRom(rom);
             }
         }
         return -127.0;
@@ -171,9 +187,13 @@ namespace sensors
 
     inline float getHumidityByRom(const String &rom) {
         if (rom.startsWith("DHT_")) {
-            uint8_t pin = rom.substring(4).toInt();
+            // Отрезаем суффикс _h если есть
+            String pinStr = rom.substring(4);
+            int underscore = pinStr.indexOf('_');
+            if (underscore > 0) pinStr = pinStr.substring(0, underscore);
+            uint8_t pin = pinStr.toInt();
             for (const auto &d : dhtSensors) {
-                if (d.pin == pin) return d.humidity;
+                if (d.pin == pin) return d.humidity + getOffsetByRom(rom);
             }
         }
         return -1.0;
@@ -199,17 +219,19 @@ namespace sensors
         }
         // DHT
         for (auto &d : dhtSensors) {
-            String id = "DHT_D" + String(d.pin);
-            if (d.temperature != -127.0) {
+            String id = "DHT_" + String(d.pin);
+            float temp = getTempByRom(id);
+            if (temp != -127.0) {
                 JsonObject o = arr.createNestedObject();
                 o["id"] = id;
-                o["t"] = fmt2(d.temperature);
+                o["t"] = fmt2(temp);
             }
-            if (d.humidity >= 0.0) {
+            float hum = getHumidityByRom(id + "_h");
+            if (hum >= 0.0) {
                 JsonObject o = arr.createNestedObject();
                 o["id"] = id + "_h";
-                o["t"] = fmt2(d.humidity);
-                o["h"] = fmt2(d.humidity); // для удобства JS
+                o["t"] = fmt2(hum);
+                o["h"] = fmt2(hum); // для удобства JS
             }
         }
     }
@@ -232,19 +254,21 @@ namespace sensors
         }
         // DHT
         for (auto &d : dhtSensors) {
-            String id = "DHT_D" + String(d.pin);
+            String id = "DHT_" + String(d.pin);
             // Температура
             {
+                float temp = getTempByRom(id);
                 JsonObject o = arr.createNestedObject();
                 o["rom"] = id;
-                o["t"] = fmt2(d.temperature);
+                o["t"] = fmt2(temp);
                 o["name"] = getNameByRom(id);
             }
             // Влажность
             {
+                float hum = getHumidityByRom(id + "_h");
                 JsonObject o = arr.createNestedObject();
                 o["rom"] = id + "_h";
-                o["t"] = fmt2(d.humidity);
+                o["t"] = fmt2(hum);
                 o["name"] = getNameByRom(id + "_h");
             }
         }

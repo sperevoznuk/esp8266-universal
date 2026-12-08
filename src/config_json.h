@@ -56,6 +56,7 @@ namespace configJson {
                     s["target"]     = sc.target;
                     s["hysteresis"] = sc.hysteresis;
                     s["mode"]       = sc.mode;
+                    s["type"]       = sc.type;
                 }
             } else {
                 JsonArray pArr = jr.createNestedArray("sourcePins");
@@ -102,6 +103,13 @@ namespace configJson {
             cfg.channels.push_back(ch);
         }
 
+        // Миграция: DHT_D -> DHT_ (было DHT_D13, стало DHT_13)
+        auto migrateDHT = [](String& rom) {
+            if (rom.startsWith("DHT_D")) {
+                rom = "DHT_" + rom.substring(5);
+            }
+        };
+
         cfg.rules.clear();
         for (JsonObjectConst jr : doc["rules"].as<JsonArrayConst>()) {
             Rule r;
@@ -115,9 +123,11 @@ namespace configJson {
                 for (JsonObjectConst s : jr["sensors"].as<JsonArrayConst>()) {
                     SensorCondition sc;
                     sc.rom        = s["rom"].as<String>();
+                    migrateDHT(sc.rom); // миграция DHT_D -> DHT_
                     sc.target     = s["target"]     | 0.0;
                     sc.hysteresis = s["hysteresis"] | 0.5;
                     sc.mode       = s["mode"]       | true;
+                    sc.type       = s["type"]       | "temp";
                     sc.active     = false;
                     r.sensors.push_back(sc);
                 }
@@ -139,6 +149,7 @@ namespace configJson {
         for (JsonObjectConst sn : doc["sensorNames"].as<JsonArrayConst>()) {
             SensorNameEntry e;
             e.rom    = sn["rom"].as<String>();
+            migrateDHT(e.rom); // миграция DHT_D -> DHT_
             e.name   = sn["name"]   | "";
             e.offset = sn["offset"] | 0.0;
             cfg.sensorNames.push_back(e);

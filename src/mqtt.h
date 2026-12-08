@@ -240,7 +240,8 @@ namespace mqtt {
                     String sname = sensors::getNameByRom(sc.rom);
                     if (sname.length() == 0) sname = sc.rom;
                     String op = sc.mode ? "≤" : "≥";
-                    condDesc += sname + " " + op + String(sc.target, 1) + "°C";
+                    String unit = (sc.type == "hum") ? "%" : "°C";
+                    condDesc += sname + " " + op + String(sc.target, 1) + unit;
                 }
             } else if (r.condType == "button" || r.condType == "relay") {
                 String typeLabel = (r.condType == "relay") ? "Реле" : "Кнопка";
