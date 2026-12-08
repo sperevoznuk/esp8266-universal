@@ -1,6 +1,7 @@
 #pragma once
 #include <OneWire.h>
 #include <DallasTemperature.h>
+#include <DHT.h>
 #include <ArduinoJson.h>
 #include <map>
 #include "config.h"
@@ -27,7 +28,19 @@ namespace sensors
         int deviceCount = 0; 
     };
 
+    // DHT-датчик (один на пин, даёт температуру + влажность)
+    struct DhtSensor {
+        uint8_t pin;
+        DHT *dht;
+        uint8_t sensorType; // DHT11 или DHT22
+        float temperature = -127.0;
+        float humidity = -1.0;
+        unsigned long lastRead = 0;
+        const unsigned long DHT_POLL_MS = 2500UL;
+    };
+
     inline std::vector<SensorBus> buses;
+    inline std::vector<DhtSensor> dhtSensors;
     inline std::map<String, float> tempCache;
 
     inline const unsigned long SENSOR_POLL_MS = 5000UL;
@@ -69,10 +82,19 @@ namespace sensors
 
     inline void tick() {
         unsigned long now = millis();
+        // DS18B20 — асинхронный опрос
         if (!conversionPending) {
             if (now - lastRequestAt >= SENSOR_POLL_MS) requestConversion();
         } else {
             if (now - conversionStartedAt >= CONVERSION_WAIT_MS) updateCache();
+        }
+        // DHT — циклический опрос (не быстрее 2.5 сек)
+        for (auto &d : dhtSensors) {
+            if (now - d.lastRead >= d.DHT_POLL_MS) {
+                d.temperature = d.dht->readTemperature();
+                d.humidity = d.dht->readHumidity();
+                d.lastRead = now;
+            }
         }
     }
 
@@ -80,42 +102,85 @@ namespace sensors
         buses.clear();
         for (const auto &ch : g_config.channels) {
             if (ch.type == "sensor") {
-                bool exists = false;
-                for (const auto &b : buses) if (b.pin == ch.pin) exists = true;
-                if (exists) continue;
+                if (ch.sensorType == "dht11" || ch.sensorType == "dht22") {
+                    // DHT-датчик
+                    bool exists = false;
+                    for (const auto &d : dhtSensors) if (d.pin == ch.pin) { exists = true; break; }
+                    if (exists) continue;
+                    
+                    DhtSensor d;
+                    d.pin = ch.pin;
+                    d.sensorType = (ch.sensorType == "dht22") ? DHT22 : DHT11;
+                    d.dht = new DHT(ch.pin, d.sensorType);
+                    d.dht->begin();
+                    logf("DHT датчик на пине %d (%s)", ch.pin, ch.sensorType.c_str());
+                    dhtSensors.push_back(d);
+                } else {
+                    // DS18B20 (по умолчанию)
+                    bool exists = false;
+                    for (const auto &b : buses) if (b.pin == ch.pin) exists = true;
+                    if (exists) continue;
 
-                SensorBus b;
-                b.pin = ch.pin;
-                b.oneWire = new OneWire(ch.pin);
-                b.dt = new DallasTemperature(b.oneWire);
-                
-                // Инициализируем шину
-                b.dt->begin();
-                
-                // Даем железной подтяжке ESP8266 стабилизировать линию
-                delay(100);
+                    SensorBus b;
+                    b.pin = ch.pin;
+                    b.oneWire = new OneWire(ch.pin);
+                    b.dt = new DallasTemperature(b.oneWire);
+                    
+                    // Инициализируем шину
+                    b.dt->begin();
+                    
+                    // Даем железной подтяжке ESP8266 стабилизировать линию
+                    delay(100);
 
-                // Ищем датчики (БЕЗ requestTemperatures!)
-                int count = b.dt->getDeviceCount();
-                logf("Шина DS18B20 на пине %d: найдено устройств = %d", ch.pin, count);
-                
-                b.deviceCount = count;
-                if (count > 0) {
-                    b.dt->setWaitForConversion(false);
+                    // Ищем датчики (БЕЗ requestTemperatures!)
+                    int count = b.dt->getDeviceCount();
+                    logf("Шина DS18B20 на пине %d: найдено устройств = %d", ch.pin, count);
+                    
+                    b.deviceCount = count;
+                    if (count > 0) {
+                        b.dt->setWaitForConversion(false);
+                    }
+                    
+                    buses.push_back(b);
                 }
-                
-                buses.push_back(b);
             }
         }
         if (!buses.empty()) requestConversion(); 
+
+        // Первый опрос DHT сразу
+        for (auto &d : dhtSensors) {
+            d.temperature = d.dht->readTemperature();
+            d.humidity = d.dht->readHumidity();
+            d.lastRead = millis();
+            logf("DHT на пине %d: t=%.1f, h=%.1f%%", d.pin, d.temperature, d.humidity);
+        }
     }
 
     inline float getTempByRom(const String &rom) {
         auto it = tempCache.find(rom);
-        return (it == tempCache.end()) ? -127.0 : it->second;
+        if (it != tempCache.end()) return it->second;
+        // Поиск в DHT (rom = "DHT_D5")
+        if (rom.startsWith("DHT_")) {
+            uint8_t pin = rom.substring(4).toInt();
+            for (const auto &d : dhtSensors) {
+                if (d.pin == pin) return d.temperature;
+            }
+        }
+        return -127.0;
+    }
+
+    inline float getHumidityByRom(const String &rom) {
+        if (rom.startsWith("DHT_")) {
+            uint8_t pin = rom.substring(4).toInt();
+            for (const auto &d : dhtSensors) {
+                if (d.pin == pin) return d.humidity;
+            }
+        }
+        return -1.0;
     }
 
     inline void readAll(JsonArray &arr) {
+        // DS18B20
         for (auto &b : buses) {
             if (b.deviceCount == 0) continue;
             for (int i = 0; i < b.deviceCount; i++) {
@@ -132,9 +197,25 @@ namespace sensors
                 }
             }
         }
+        // DHT
+        for (auto &d : dhtSensors) {
+            String id = "DHT_D" + String(d.pin);
+            if (d.temperature != -127.0) {
+                JsonObject o = arr.createNestedObject();
+                o["id"] = id;
+                o["t"] = fmt2(d.temperature);
+            }
+            if (d.humidity >= 0.0) {
+                JsonObject o = arr.createNestedObject();
+                o["id"] = id + "_h";
+                o["t"] = fmt2(d.humidity);
+                o["h"] = fmt2(d.humidity); // для удобства JS
+            }
+        }
     }
 
     inline void listAll(JsonArray &arr) {
+        // DS18B20
         for (auto &b : buses) {
             if (b.deviceCount == 0) continue;
             for (int i = 0; i < b.deviceCount; i++) {
@@ -147,6 +228,24 @@ namespace sensors
                     o["t"] = fmt2(getTempByRom(String(romStr)));
                     o["name"] = getNameByRom(String(romStr));
                 }
+            }
+        }
+        // DHT
+        for (auto &d : dhtSensors) {
+            String id = "DHT_D" + String(d.pin);
+            // Температура
+            {
+                JsonObject o = arr.createNestedObject();
+                o["rom"] = id;
+                o["t"] = fmt2(d.temperature);
+                o["name"] = getNameByRom(id);
+            }
+            // Влажность
+            {
+                JsonObject o = arr.createNestedObject();
+                o["rom"] = id + "_h";
+                o["t"] = fmt2(d.humidity);
+                o["name"] = getNameByRom(id + "_h");
             }
         }
     }

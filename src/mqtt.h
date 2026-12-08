@@ -55,6 +55,15 @@ namespace mqtt {
             snprintf(buf, sizeof(buf), "%.2f", t);
             pub(baseTopic + "/sensor/" + sn.rom + "/state", String(buf));
         }
+        // Влажность DHT отдельно
+        for (const auto& sn : g_config.sensorNames) {
+            if (!sn.rom.startsWith("DHT_") || !sn.rom.endsWith("_h")) continue;
+            float h = sensors::getHumidityByRom(sn.rom);
+            if (h < 0.0) continue;
+            char buf[16];
+            snprintf(buf, sizeof(buf), "%.2f", h);
+            pub(baseTopic + "/sensor/" + sn.rom + "/state", String(buf));
+        }
     }
     inline void publishRuleState(const Rule& r) {
         String base = baseTopic + "/rule/" + r.id + "/state";
@@ -169,8 +178,9 @@ namespace mqtt {
             pub(topic, out);
         }
 
-        // Датчики → sensor
+        // Датчики → sensor (DS18B20 + DHT температура)
         for (const auto& sn : g_config.sensorNames) {
+            if (sn.rom.endsWith("_h")) continue; // влажность — отдельно ниже
             String topic = "homeassistant/sensor/" + deviceId + "_sensor_" + sn.rom + "/config";
             DynamicJsonDocument doc(512);
             doc["name"] = sn.name.length() ? sn.name : sn.rom;
@@ -178,6 +188,30 @@ namespace mqtt {
             doc["state_topic"] = baseTopic + "/sensor/" + sn.rom + "/state";
             doc["unit_of_measurement"] = "°C";
             doc["device_class"] = "temperature";
+            doc["state_class"] = "measurement";
+            
+            JsonObject dev = doc.createNestedObject("device");
+            JsonArray ids = dev.createNestedArray("identifiers");
+            ids.add(deviceId);
+            dev["name"] = deviceName;
+            dev["model"] = "Universal ESP8266";
+            dev["configuration_url"] = "http://" + ip;
+            
+            String out;
+            serializeJson(doc, out);
+            pub(topic, out);
+        }
+
+        // DHT влажность → sensor (humidity)
+        for (const auto& sn : g_config.sensorNames) {
+            if (!sn.rom.endsWith("_h")) continue;
+            String topic = "homeassistant/sensor/" + deviceId + "_hum_" + sn.rom + "/config";
+            DynamicJsonDocument doc(512);
+            doc["name"] = sn.name.length() ? sn.name : sn.rom;
+            doc["unique_id"] = deviceId + "_hum_" + sn.rom;
+            doc["state_topic"] = baseTopic + "/sensor/" + sn.rom + "/state";
+            doc["unit_of_measurement"] = "%";
+            doc["device_class"] = "humidity";
             doc["state_class"] = "measurement";
             
             JsonObject dev = doc.createNestedObject("device");

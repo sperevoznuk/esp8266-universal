@@ -35,12 +35,25 @@ namespace telemetry {
             json += "{\"id\":\"" + id + "\",\"value\":" + String(val) + "}";
         }
 
-        // Температурные датчики
+        // Температурные датчики (DS18B20 + DHT температура)
         for (auto& sn : g_config.sensorNames) {
             float temp = sensors::getTempByRom(sn.rom);
             if (temp != -127.0f) {
                 char buf[16];
                 snprintf(buf, sizeof(buf), "%.2f", temp);
+                if (!first) json += ",";
+                first = false;
+                json += "{\"id\":\"" + sn.rom + "\",\"value\":" + String(buf) + "}";
+            }
+        }
+
+        // Влажность DHT
+        for (auto& sn : g_config.sensorNames) {
+            if (!sn.rom.startsWith("DHT_") || !sn.rom.endsWith("_h")) continue;
+            float hum = sensors::getHumidityByRom(sn.rom);
+            if (hum >= 0.0f) {
+                char buf[16];
+                snprintf(buf, sizeof(buf), "%.2f", hum);
                 if (!first) json += ",";
                 first = false;
                 json += "{\"id\":\"" + sn.rom + "\",\"value\":" + String(buf) + "}";

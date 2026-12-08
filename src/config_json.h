@@ -36,6 +36,7 @@ namespace configJson {
             c["type"] = ch.type;
             c["pin"]  = ch.pin;
             c["name"] = ch.name;
+            c["sensorType"] = ch.sensorType;
         }
 
         JsonArray rArr = doc.createNestedArray("rules");
@@ -97,6 +98,7 @@ namespace configJson {
             ch.type = c["type"].as<String>();
             ch.pin  = c["pin"].as<uint8_t>();
             ch.name = c["name"] | "";
+            ch.sensorType = c["sensorType"] | "ds18b20";
             cfg.channels.push_back(ch);
         }
 

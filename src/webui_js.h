@@ -97,6 +97,14 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             if (name === 'sensorsTab') populateSensorRomDropdown();
         }
 
+        // Показываем/скрываем выбор типа датчика при смене типа канала
+        document.addEventListener('change', function(e) {
+            if (e.target && e.target.id === 'newType') {
+                const sensorRow = document.getElementById('sensorTypeRow');
+                if (sensorRow) sensorRow.style.display = (e.target.value === 'sensor') ? 'block' : 'none';
+            }
+        });
+
         function getSensorName(rom) {
             const found = sensorNames.find(sn => sn.rom === rom);
             return found ? found.name : '';
@@ -320,7 +328,9 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             const chBody = document.querySelector('#channelsTable tbody');
             chBody.innerHTML = '';
             channels.forEach((ch, i) => {
-                const typeLabel = {relay:'Реле', button:'Кнопка', sensor:'Датчик'}[ch.type] || ch.type;
+                const typeLabel = ch.type === 'sensor' 
+                    ? (ch.sensorType === 'ds18b20' ? 'DS18B20' : ch.sensorType === 'dht11' ? 'DHT11' : ch.sensorType === 'dht22' ? 'DHT22' : 'Датчик')
+                    : ({relay:'Реле', button:'Кнопка'}[ch.type] || ch.type);
                 chBody.innerHTML += `<tr>
                     <td>
                         <div class="ch-name-line">${ch.name || '—'}</div>
@@ -488,17 +498,27 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             document.getElementById('newName').value = ch.name || '';
             document.getElementById('addChannelBtn').textContent = 'Обновить';
             populatePinDropdown();
+            // Показываем sensorType, если тип датчик
+            const sensorRow = document.getElementById('sensorTypeRow');
+            if (sensorRow) {
+                sensorRow.style.display = (ch.type === 'sensor') ? 'block' : 'none';
+                if (ch.type === 'sensor') {
+                    document.getElementById('newSensorType').value = ch.sensorType || 'ds18b20';
+                }
+            }
         }
 
         function addChannel() {
             const type = document.getElementById('newType').value;
             const pin = parseInt(document.getElementById('newPin').value);
             const name = document.getElementById('newName').value.trim();
+            const sensorType = type === 'sensor' ? document.getElementById('newSensorType').value : '';
             
             if (editChannelIndex >= 0) {
                 channels[editChannelIndex].type = type;
                 channels[editChannelIndex].pin = pin;
                 channels[editChannelIndex].name = name;
+                channels[editChannelIndex].sensorType = sensorType || 'ds18b20';
                 editChannelIndex = -1;
                 document.getElementById('addChannelBtn').textContent = 'Добавить';
                 renderTables();
@@ -508,7 +528,7 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             }
             
             if (channels.some(c => c.pin === pin)) { alert('Пин занят!'); return; }
-            channels.push({ type, pin, name });
+            channels.push({ type, pin, name, sensorType: sensorType || 'ds18b20' });
             renderTables();
             silentSave();
             showNotification('Канал «' + name + '» добавлен. Для инициализации пина нужна перезагрузка.', true);
@@ -917,10 +937,13 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                 data.sensors.sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id, 'ru'));
                 data.sensors.forEach(s => {
                     const sname = s.name || '';
+                    const isHumidity = s.id.endsWith('_h');
+                    const unit = isHumidity ? '%' : '°C';
+                    const val = isHumidity ? s.h : s.t;
                     if (sname) {
-                        html += `<div class="status-item"><span><b>${sname}</b><br><span style="font-size:11px;color:#999;font-family:monospace;">${s.id}</span>: ${s.t}°C</span></div>`;
+                        html += `<div class="status-item"><span><b>${sname}</b><br><span style="font-size:11px;color:#999;font-family:monospace;">${s.id}</span>: ${val}${unit}</span></div>`;
                     } else {
-                        html += `<div class="status-item"><span><b>${s.id}</b>: ${s.t}°C</span></div>`;
+                        html += `<div class="status-item"><span><b>${isHumidity ? s.id : s.id}</b>: ${val}${unit}</span></div>`;
                     }
                 });
                 document.getElementById('sensorStatus').innerHTML = html || '<i>Нет датчиков</i>';

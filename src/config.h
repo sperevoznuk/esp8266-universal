@@ -13,6 +13,7 @@ struct Channel {
     String type; // "relay", "button", "sensor"
     uint8_t pin; 
     String name; 
+    String sensorType = "ds18b20"; // "ds18b20" или "dht11" (только для type=="sensor")
 };
 
 struct Condition {
