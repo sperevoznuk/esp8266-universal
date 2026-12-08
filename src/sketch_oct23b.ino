@@ -43,18 +43,14 @@ void setup() {
     server.on("/api/relay", HTTP_POST, api::handleApiRelay);
     server.on("/api/scan", api::handleScan);
     server.on("/api/restart", HTTP_POST, api::handleApiRestart);
+    server.on("/api/forget-wifi", HTTP_POST, api::handleForgetWifi);
     server.on("/api/telemetry/send", HTTP_POST, api::handleApiTestTelemetry);
     
     httpUpdater.setup(&server, "/update");
     
     server.onNotFound([]() {
-        if (wifiSetup::isConfigMode) {
-            server.sendHeader("Location", "http://192.168.4.1/", true);
-            server.send(302, "text/plain", "");
-        } else {
             server.send(404, "text/plain", "Not Found");
-        }
-    });
+        });
     
     server.begin();
     logf("Web Server запущен на порту 80");

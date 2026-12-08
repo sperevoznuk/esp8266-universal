@@ -132,6 +132,15 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
 
         <div id="tabWifi" class="tab-content">
             <div class="tab-desc">Настройка подключения к беспроводной сети. После сохранения устройство перезагрузится с новыми параметрами.</div>
+            <div id="wifiInfo" class="form-box" style="margin-bottom:15px;">
+                <h3>Текущее подключение</h3>
+                <div id="wifiInfoContent" style="font-size:14px;line-height:1.6;">
+                    <p style="color:#888;">Загрузка...</p>
+                </div>
+                <div style="margin-top:10px;text-align:right;">
+                    <button id="forgetWifiBtn" onclick="forgetWifi()" style="background:#dc3545;width:auto;padding:8px 15px;font-size:14px;">🗑 Забыть сеть</button>
+                </div>
+            </div>
             <div class="form-box">
                 <h3>Настройка беспроводной сети</h3>
                 <div class="row">
@@ -143,7 +152,13 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
                 <div class="row">
                     <div class="col"><label>Пароль</label><input type="password" id="wifiPass" maxlength="64" placeholder="Пароль (пусто - открытая сеть)"></div>
                 </div>
-                <button onclick="saveWifiSettings()" style="background:#007bff;width:100%;">💾 Сохранить настройки сети</button>
+                <div id="wifiScanResult" style="max-height:200px;overflow-y:auto;margin:10px 0;text-align:left;"></div>
+                <div class="row">
+                    <div class="col" style="display:flex;gap:10px;">
+                        <button id="wifiScanBtn" onclick="scanWiFiNetworks()" style="background:#28a745;flex:1;">📡 Сканировать сети</button>
+                        <button onclick="saveWifiSettings()" style="background:#007bff;flex:1;">💾 Сохранить настройки сети</button>
+                    </div>
+                </div>
             </div>
         </div>
 

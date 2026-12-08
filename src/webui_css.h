@@ -72,6 +72,8 @@ button.save { background: #007bff; width: 100%; margin-top: 15px; }
 .toast .toast-close:hover { opacity: 1; }
 @keyframes toastIn { from { opacity: 0; transform: translateY(-20px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes toastOut { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-20px); } }
+.net-item{cursor:pointer;padding:10px;margin:3px 0;background:#e9ecef;border-radius:4px;border:1px solid #ddd;transition:0.2s;}
+.net-item:hover{background:#d0d7de;border-color:#007bff;}
 @media (max-width: 600px) {
     .row { flex-direction: column; gap: 5px; }
     .row .col { width: 100%; }

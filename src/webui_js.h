@@ -703,14 +703,48 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
         async function saveWifiSettings() {
             if (!confirm('Сохранение настроек сети вызовет перезагрузку устройства. Продолжить?')) return;
             const config = getFullConfig();
+            
+            // Если меняем Wi-Fi — отправляем через форму (браузер сам отобразит HTML-редирект)
+            const currentSsid = document.getElementById('wifiSsid').getAttribute('data-original') || wifiSsid;
+            if (config.ssid && config.ssid !== currentSsid) {
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = '/api/config';
+                form.style.display = 'none';
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'plain';
+                input.value = JSON.stringify(config);
+                form.appendChild(input);
+                document.body.appendChild(form);
+                form.submit();
+                // После submit браузер заменит страницу на ответ сервера
+                return;
+            }
+            
+            // Если Wi-Fi не меняли — обычный fetch
             try {
                 const res = await fetch('/api/config', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(config)
                 });
-                if (res.ok) showNotification('Настройки сети сохранены. Перезагрузка...', true);
-                else alert('Ошибка: ' + await res.text());
+                const contentType = res.headers.get('content-type') || '';
+                if (contentType.includes('text/html')) {
+                    const html = await res.text();
+                    document.open();
+                    document.write(html);
+                    document.close();
+                } else if (res.ok) {
+                    const data = await res.json();
+                    if (data.status === 'wifi_error') {
+                        showNotification('❌ Не удалось подключиться к сети. Проверьте настройки.', false);
+                    } else {
+                        showNotification('Настройки сохранены.', false);
+                    }
+                } else {
+                    alert('Ошибка: ' + await res.text());
+                }
             } catch (e) { console.error(e); }
         }
 
@@ -891,6 +925,41 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                 });
                 document.getElementById('sensorStatus').innerHTML = html || '<i>Нет датчиков</i>';
 
+                // Обновление блока Wi-Fi информации
+                const wifiContent = document.getElementById('wifiInfoContent');
+                const forgetBtn = document.getElementById('forgetWifiBtn');
+                if (wifiContent) {
+                    if (data.mode === 'STA') {
+                        const rssi = data.rssi || -100;
+                        const quality = Math.min(100, Math.max(0, 2 * (rssi + 100)));
+                        const bars = rssi > -50 ? '🟢' : (rssi > -70 ? '🟡' : '🔴');
+                        wifiContent.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:13px;">
+                            <tr><td style="padding:4px 8px;color:#555;">Состояние</td><td style="padding:4px 8px;"><span style="color:#28a745;">✓ Подключено</span></td></tr>
+                            <tr><td style="padding:4px 8px;color:#555;">Сеть (SSID)</td><td style="padding:4px 8px;"><b>${data.ssid || '—'}</b></td></tr>
+                            <tr><td style="padding:4px 8px;color:#555;">IP адрес</td><td style="padding:4px 8px;"><code>${data.ip || '—'}</code></td></tr>
+                            <tr><td style="padding:4px 8px;color:#555;">MAC адрес</td><td style="padding:4px 8px;"><code>${data.mac || '—'}</code></td></tr>
+                            <tr><td style="padding:4px 8px;color:#555;">Шлюз</td><td style="padding:4px 8px;"><code>${data.gateway || '—'}</code></td></tr>
+                            <tr><td style="padding:4px 8px;color:#555;">Маска подсети</td><td style="padding:4px 8px;"><code>${data.subnet || '—'}</code></td></tr>
+                            <tr><td style="padding:4px 8px;color:#555;">Канал</td><td style="padding:4px 8px;">${data.channel || '—'}</td></tr>
+                            <tr><td style="padding:4px 8px;color:#555;">BSSID точки</td><td style="padding:4px 8px;"><code>${data.bssid || '—'}</code></td></tr>
+                            <tr><td style="padding:4px 8px;color:#555;">Сигнал (RSSI)</td><td style="padding:4px 8px;">${bars} ${rssi} dBm <span style="color:#888;font-size:11px;">(${quality}%)</span></td></tr>
+                        </table>`;
+                        if (forgetBtn) forgetBtn.style.display = '';
+                    } else if (data.mode === 'AP') {
+                        wifiContent.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:13px;">
+                            <tr><td style="padding:4px 8px;color:#555;">Состояние</td><td style="padding:4px 8px;"><span style="color:#ffc107;">⚠ Режим точки доступа</span></td></tr>
+                            <tr><td style="padding:4px 8px;color:#555;">Имя сети (AP)</td><td style="padding:4px 8px;"><b>${data.ssid || '—'}</b></td></tr>
+                            <tr><td style="padding:4px 8px;color:#555;">IP адрес</td><td style="padding:4px 8px;"><code>${data.ip || '—'}</code></td></tr>
+                            <tr><td style="padding:4px 8px;color:#555;">MAC адрес</td><td style="padding:4px 8px;"><code>${data.mac || '—'}</code></td></tr>
+                            <tr><td style="padding:4px 8px;color:#555;">Подключения</td><td style="padding:4px 8px;">${data.stations || 0} клиентов</td></tr>
+                        </table>`;
+                        if (forgetBtn) forgetBtn.style.display = 'none';
+                    } else {
+                        wifiContent.innerHTML = `<p style="color:#dc3545;margin:10px 0;">✗ Не подключено к Wi-Fi</p>`;
+                        if (forgetBtn) forgetBtn.style.display = 'none';
+                    }
+                }
+
             } catch (e) { console.error(e); }
         }
 
@@ -901,6 +970,51 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                 body: JSON.stringify({ pin, state })
             });
             updateStatus();
+        }
+
+        // --- Wi-Fi сканирование (из бывшего портала) ---
+        async function scanWiFiNetworks() {
+            const btn = document.getElementById('wifiScanBtn');
+            const result = document.getElementById('wifiScanResult');
+            btn.disabled = true;
+            btn.textContent = '⏳ Сканирование...';
+            result.innerHTML = '<p style="color:#888;">Поиск сетей...</p>';
+            try {
+                const res = await fetch('/api/scan');
+                const list = await res.json();
+                if (!list || list.length === 0) {
+                    result.innerHTML = '<p style="color:#888;">Сетей не найдено</p>';
+                } else {
+                    result.innerHTML = list.map(function(n, idx) {
+                        var icon = n.rssi > -60 ? '📶' : (n.rssi > -75 ? '📡' : '📡');
+                        var lock = n.open ? '' : '🔒';
+                        var safeSsid = n.ssid.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                        return '<div class="net-item" data-ssid="' + safeSsid + '" onclick="selectWifiNetwork(this)">'
+                            + icon + ' ' + lock + ' <b>' + n.ssid + '</b> <span style="color:#888;font-size:12px;">(' + n.rssi + ' dBm)</span>'
+                            + '</div>';
+                    }).join('');
+                }
+            } catch(e) {
+                result.innerHTML = '<p style="color:#dc3545;">Ошибка сканирования: ' + e.message + '</p>';
+            }
+            btn.disabled = false;
+            btn.textContent = '📡 Сканировать сети';
+        }
+
+        function selectWifiNetwork(el) {
+            document.getElementById('wifiSsid').value = el.dataset.ssid;
+            document.getElementById('wifiPass').focus();
+            document.getElementById('wifiScanResult').innerHTML = '';
+        }
+
+        async function forgetWifi() {
+            if (!confirm('🗑 Забыть сохранённую сеть Wi-Fi?\n\nУстройство перезагрузится и перейдёт в режим точки доступа. После перезагрузки подключитесь к AP и настройте новую сеть.')) return;
+            try {
+                const res = await fetch('/api/forget-wifi', { method: 'POST' });
+                // Сервер ответит JSON и перезагрузится
+                showNotification('🗑 Сеть забыта. Перезагрузка...', false);
+                setTimeout(() => { location.reload(); }, 2000);
+            } catch (e) { console.error(e); }
         }
 
         window.onload = async () => {

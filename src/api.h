@@ -15,16 +15,7 @@
 
 namespace api {
    inline void handleRoot() {
-        if (wifiSetup::isConfigMode) {
-            struct station_config conf;
-            wifi_station_get_config(&conf);
-            String savedSsid = escapeHtml(String((char*)conf.ssid));
-            String html = FPSTR(CONFIG_HTML);
-            html.replace("%SSID%", savedSsid);
-            server.send(200, "text/html; charset=utf-8", html);
-        } else {
-            server.send(200, "text/html; charset=utf-8", INDEX_HTML);
-        }
+        server.send(200, "text/html; charset=utf-8", INDEX_HTML);
     }
 
     inline void handleStyleCss() {
@@ -105,10 +96,50 @@ namespace api {
             }
         }
 
-        server.send(200, "application/json", "{\"status\":\"ok\"}");
         if (wifiChanged) {
+            // Ждём подключения с таймаутом и отправляем редирект
+            unsigned long start = millis();
+            bool connected = false;
+            String newIp;
+            while (millis() - start < 15000) {
+                delay(200);
+                if (WiFi.status() == WL_CONNECTED) {
+                    newIp = WiFi.localIP().toString();
+                    connected = true;
+                    break;
+                }
+            }
+
+            if (connected) {
+                String html = String("") +
+                    "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+                    "<meta http-equiv=\"refresh\" content=\"5;url=http://" + newIp + "/\">"
+                    "<style>"
+                    "body{font-family:sans-serif;text-align:center;padding:20px;background:#f4f7f6;}"
+                    ".success{color:#28a745;font-size:24px;}"
+                    ".ip{font-size:20px;background:#e9ecef;padding:10px;border-radius:5px;display:inline-block;margin:10px 0;}"
+                    ".spinner{border:4px solid #f3f3f3;border-top:4px solid #28a745;border-radius:50%;width:40px;height:40px;animation:spin 1s linear infinite;margin:20px auto;}"
+                    "@keyframes spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}"
+                    "</style>"
+                    "</head><body>"
+                    "<h2 class=\"success\">✓ Подключение успешно!</h2>"
+                    "<p>IP адрес устройства:</p>"
+                    "<div class=\"ip\"><a href='http://" + newIp + "/'>" + newIp + "</a></div>"
+                    "<div class=\"spinner\"></div>"
+                    "<p>Перенаправление через 5 секунд...</p>"
+                    "<p>Если перенаправление не произошло — подключитесь к сети <b>" + ssid + "</b> и перейдите по <a href='http://" + newIp + "/'>ссылке</a></p>"
+                    "<script>setTimeout(function(){window.location.href='http://" + newIp + "/';},5000);</script>"
+                    "</body></html>";
+                server.send(200, "text/html; charset=utf-8", html);
+                server.client().flush();
+                delay(100);
+            } else {
+                server.send(200, "application/json", "{\"status\":\"wifi_error\"}");
+            }
             delay(1000);
             ESP.restart();
+        } else {
+            server.send(200, "application/json", "{\"status\":\"ok\"}");
         }
     }
 
@@ -116,6 +147,28 @@ namespace api {
     inline void handleApiStatus() {
         DynamicJsonDocument doc(2048);
         doc["fw"] = FW_VERSION;
+        
+        // Wi-Fi информация
+        if (WiFi.status() == WL_CONNECTED) {
+            doc["ssid"] = WiFi.SSID();
+            doc["ip"] = WiFi.localIP().toString();
+            doc["mac"] = WiFi.macAddress();
+            doc["rssi"] = WiFi.RSSI();
+            doc["channel"] = WiFi.channel();
+            doc["bssid"] = WiFi.BSSIDstr();
+            doc["gateway"] = WiFi.gatewayIP().toString();
+            doc["subnet"] = WiFi.subnetMask().toString();
+            doc["mode"] = "STA";
+        } else if (wifiSetup::isConfigMode) {
+            doc["ip"] = WiFi.softAPIP().toString();
+            doc["mac"] = WiFi.softAPmacAddress();
+            doc["mode"] = "AP";
+            doc["ssid"] = wifiSetup::apName;
+            doc["stations"] = WiFi.softAPgetStationNum();
+        } else {
+            doc["mode"] = "DISCONNECTED";
+            doc["mac"] = WiFi.macAddress();
+        }
         
         JsonArray relays = doc.createNestedArray("relays");
         for (auto& ch : g_config.channels) {
@@ -254,13 +307,12 @@ namespace api {
     }
 
     inline void handleScan() {
-        int n = WiFi.scanComplete();
-        if (n == WIFI_SCAN_FAILED || n == WIFI_SCAN_RUNNING || n <= 0) {
-            if (n == WIFI_SCAN_FAILED) WiFi.scanNetworks(true);
+        WiFi.scanDelete();
+        int n = WiFi.scanNetworks(false);
+        if (n <= 0) {
             server.send(200, "application/json", "[]");
             return;
         }
-        
         DynamicJsonDocument doc(2048);
         JsonArray arr = doc.to<JsonArray>();
         for (int i = 0; i < n; i++) {
@@ -273,6 +325,14 @@ namespace api {
         serializeJson(doc, out);
         WiFi.scanDelete();
         server.send(200, "application/json", out);
+    }
+
+    inline void handleForgetWifi() {
+        logf("Забываем сеть и переходим в AP-режим...");
+        WiFi.persistent(true);
+        WiFi.disconnect(true);
+        delay(200);
+        ESP.restart();
     }
 
 } // namespace api
