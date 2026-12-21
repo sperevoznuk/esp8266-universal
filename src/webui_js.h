@@ -309,6 +309,26 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             populateSensorRomDropdown();
         }
 
+        // Кнопка «Найти» в блоке «Датчики»: принудительный рескан 1-Wire без перезагрузки
+        async function rescanSensors() {
+            const btn = document.getElementById('sensorRescanBtn');
+            if (btn) { btn.disabled = true; btn.textContent = '⏳...'; }
+            try {
+                const res = await fetch('/api/sensors/rescan', { method: 'POST' });
+                availableSensors = await res.json();
+                populateSensorRomDropdown();
+                updateStatus();
+                showNotification(availableSensors.length
+                    ? ('Найдено датчиков: ' + availableSensors.length)
+                    : 'Датчики не найдены');
+            } catch (e) {
+                console.error(e);
+                showNotification('Ошибка рескана: ' + e.message);
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = '🔄 Найти'; }
+            }
+        }
+
         function renderTables() {
             renderSensorNames();
             channels.sort((a, b) => {

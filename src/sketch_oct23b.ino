@@ -38,6 +38,7 @@ void setup() {
     server.on("/api/config", HTTP_GET, api::handleGetConfig);
     server.on("/api/config", HTTP_POST, api::handleSaveConfig);
     server.on("/api/sensors", HTTP_GET, api::handleGetSensors);
+    server.on("/api/sensors/rescan", HTTP_POST, api::handleApiSensorsRescan);
     server.on("/api/status", HTTP_GET, api::handleApiStatus);
     server.on("/api/telemetry", HTTP_GET, api::handleApiTelemetry);
     server.on("/api/relay", HTTP_POST, api::handleApiRelay);
@@ -68,6 +69,7 @@ void loop() {
         logic::evaluateRules();
     }
 
+    // ВНИМАНИЕ: HTTP-телеметрия ЗАМОРОЖЕНА (не развивается) — см. src/telemetry.h
     static unsigned long lastTelemetry = 0;
     uint16_t period = g_config.period;
     if (period > 0 && WiFi.status() == WL_CONNECTED) {

@@ -36,6 +36,19 @@ namespace api {
         server.send(200, "application/json", out);
     }
 
+    // Принудительный рескан датчиков (кнопка «Найти» в блоке «Датчики»).
+    // Отвечает тем же форматом, что и GET /api/sensors.
+    inline void handleApiSensorsRescan() {
+        int found = sensors::rescanAll(true);
+        logf("Рескан датчиков по запросу: найдено 1-Wire устройств = %d", found);
+        DynamicJsonDocument doc(2048);
+        JsonArray arr = doc.to<JsonArray>();
+        sensors::listAll(arr);
+        String out;
+        serializeJson(doc, out);
+        server.send(200, "application/json", out);
+    }
+
     // --- Конфиг ---
     inline void handleGetConfig() {
         DynamicJsonDocument doc(4096);
@@ -203,6 +216,8 @@ namespace api {
         server.send(200, "application/json", out);
     }
 
+    // ВНИМАНИЕ: HTTP-телеметрия ЗАМОРОЖЕНА (не развивается).
+    // Не тратить время на доработку этого раздела — правки только по явному запросу.
     inline void handleApiTelemetry() {
         DynamicJsonDocument doc(4096);
         doc["device"] = g_config.deviceName.length() > 0 ? g_config.deviceName : "ESP8266-Universal";
@@ -246,6 +261,8 @@ namespace api {
         server.send(200, "application/json", out);
     }
 
+    // ВНИМАНИЕ: HTTP-телеметрия ЗАМОРОЖЕНА (не развивается).
+    // Не тратить время на доработку этого раздела — правки только по явному запросу.
     inline void handleApiTestTelemetry() {
         if (g_config.serverUrl.length() == 0) {
             server.send(400, "application/json", "{\"status\":\"error\",\"error\":\"URL сервера не задан\"}");

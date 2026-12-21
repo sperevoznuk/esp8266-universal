@@ -15,7 +15,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
         <div class="status-group">
             <div><h3>Реле</h3><div id="relayStatus"></div></div>
             <div><h3>Кнопки</h3><div id="buttonStatus"></div></div>
-            <div><h3>Датчики</h3><div id="sensorStatus"></div></div>
+            <div><h3>Датчики <button id="sensorRescanBtn" onclick="rescanSensors()" style="font-size:11px;padding:2px 8px;width:auto;background:#007bff;vertical-align:middle;text-transform:none;letter-spacing:normal;">🔄 Найти</button></h3><div id="sensorStatus"></div></div>
         </div>
     </div>
 
@@ -165,7 +165,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
         </div>
 
         <div id="tabTelemetry" class="tab-content">
-            <div class="tab-desc">Настройка отправки телеметрии на внешний сервер. Данные содержат показания датчиков, состояние реле/кнопок и статус правил.</div>
+            <div class="tab-desc">Настройка отправки телеметрии на внешний сервер. Данные содержат показания датчиков, состояние реле/кнопок и статус правил.<br><b style="color:#dc3545;">⚠ Раздел не развивается (заморожен)</b> — оставлен для совместимости.</div>
             <div class="form-box">
                 <h3>Телеметрия</h3>
                 <div class="row">
