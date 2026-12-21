@@ -2,6 +2,8 @@
 #include <ESP8266WiFi.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
+#include <vector>
+#include <utility>
 #include "config.h"
 #include "common.h"
 #include "channels.h"
@@ -19,6 +21,9 @@ namespace mqtt {
     inline const unsigned long RECONNECT_DELAY_MIN_MS = 5000UL;   // 5 с
     inline const unsigned long RECONNECT_DELAY_MAX_MS = 60000UL;  // 60 с
     inline unsigned long reconnectDelay = RECONNECT_DELAY_MIN_MS;
+
+    // Последние опубликованные значения (id -> значение) — для публикации по изменению
+    inline std::vector<std::pair<String, float>> lastPublished;
 
     // Forward declarations
     inline void syncStates();
@@ -44,28 +49,47 @@ namespace mqtt {
         pub(baseTopic + "/relay/" + String(pin) + "/state", state ? "ON" : "OFF");
     }
 
-    // --- Публикация состояния кнопки ---
-    inline void publishButtonState(uint8_t pin, bool pressed) {
-        pub(baseTopic + "/button/" + String(pin) + "/state", pressed ? "PRESSED" : "RELEASED");
+    // --- Публикация значений всех датчиков и бинарных входов (единый механизм) ---
+    // Topic: baseTopic + "/sensor/" + id + "/state"
+    // Payload: измерения — число (%.2f); бинарные входы (input=true) — PRESSED/RELEASED.
+    inline String formatSensorPayload(const sensors::SensorValue& v) {
+        if (v.input) return (v.value > 0.5f) ? "PRESSED" : "RELEASED";
+        return fmt2(v.value);
     }
 
-    // --- Публикация температур ---
-    inline void publishTemperatures() {
-        for (const auto& sn : g_config.sensorNames) {
-            float t = sensors::getTempByRom(sn.rom);
-            if (t == -127.0) continue;
-            char buf[16];
-            snprintf(buf, sizeof(buf), "%.2f", t);
-            pub(baseTopic + "/sensor/" + sn.rom + "/state", String(buf));
+    // Изменилось ли значение относительно последнего опубликованного
+    inline bool publishedValueChanged(const sensors::SensorValue& v) {
+        for (const auto& lp : lastPublished) {
+            if (lp.first == v.id) return fabsf(lp.second - v.value) > 0.001f;
         }
-        // Влажность DHT отдельно
-        for (const auto& sn : g_config.sensorNames) {
-            if (!sn.rom.startsWith("DHT_") || !sn.rom.endsWith("_h")) continue;
-            float h = sensors::getHumidityByRom(sn.rom);
-            if (h < 0.0) continue;
-            char buf[16];
-            snprintf(buf, sizeof(buf), "%.2f", h);
-            pub(baseTopic + "/sensor/" + sn.rom + "/state", String(buf));
+        return true; // ещё не публиковали
+    }
+
+    inline void rememberPublished(const sensors::SensorValue& v) {
+        for (auto& lp : lastPublished) {
+            if (lp.first == v.id) { lp.second = v.value; return; }
+        }
+        lastPublished.push_back({ v.id, v.value });
+    }
+
+    // Публикация значений: force=true — принудительно опубликовать измерения
+    // (подключение, периодическая публикация); бинарные входы при этом публикуются
+    // только если изменились (или ещё не публиковались).
+    // force=false — проход по изменениям: публикуются только изменившиеся бинарные входы
+    // (вызывается каждый loop → мгновенная реакция на нажатие).
+    inline void publishSensorValues(bool force) {
+        for (const auto& v : sensors::values) {
+            if (!v.valid) continue;
+
+            bool changed = publishedValueChanged(v);
+            if (v.input) {
+                if (!changed) continue; // входы — по изменению
+            } else {
+                if (!force) continue;   // измерения — по периодическому таймеру
+            }
+
+            rememberPublished(v);
+            pub(baseTopic + "/sensor/" + v.id + "/state", formatSensorPayload(v));
         }
     }
     inline void publishRuleState(const Rule& r) {
@@ -158,72 +182,40 @@ namespace mqtt {
             pub(topic, out);
         }
 
-        // Кнопки → binary_sensor
-        for (const auto& ch : g_config.channels) {
-            if (ch.type != "button") continue;
-            String topic = "homeassistant/binary_sensor/" + deviceId + "_button" + String(ch.pin) + "/config";
+        // Датчики и бинарные входы (все типы) → sensor / binary_sensor
+        // Единый цикл по реестру датчиков: различие только по признаку v.input.
+        // unit/device_class/имя берутся из метаданных SensorValue.
+        for (const auto& v : sensors::values) {
             DynamicJsonDocument doc(512);
-            doc["name"] = ch.name.length() ? ch.name : ("Кнопка D" + String(ch.pin));
-            doc["unique_id"] = deviceId + "_button" + String(ch.pin);
-            doc["state_topic"] = baseTopic + "/button/" + String(ch.pin) + "/state";
-            doc["payload_on"] = "PRESSED";
-            doc["payload_off"] = "RELEASED";
-            
-            JsonObject dev = doc.createNestedObject("device");
-            JsonArray ids = dev.createNestedArray("identifiers");
-            ids.add(deviceId);
-            dev["name"] = deviceName;
-            dev["model"] = "Universal ESP8266";
-            dev["configuration_url"] = "http://" + ip;
-            
-            String out;
-            serializeJson(doc, out);
-            pub(topic, out);
-        }
+            doc["name"] = v.name.length() ? v.name : v.id;
 
-        // Датчики → sensor (DS18B20 + DHT температура)
-        for (const auto& sn : g_config.sensorNames) {
-            if (sn.rom.endsWith("_h")) continue; // влажность — отдельно ниже
-            String topic = "homeassistant/sensor/" + deviceId + "_sensor_" + sn.rom + "/config";
-            DynamicJsonDocument doc(512);
-            doc["name"] = sn.name.length() ? sn.name : sn.rom;
-            doc["unique_id"] = deviceId + "_temp_" + sn.rom;
-            doc["state_topic"] = baseTopic + "/sensor/" + sn.rom + "/state";
-            doc["unit_of_measurement"] = "°C";
-            doc["device_class"] = "temperature";
-            doc["state_class"] = "measurement";
-            
-            JsonObject dev = doc.createNestedObject("device");
-            JsonArray ids = dev.createNestedArray("identifiers");
-            ids.add(deviceId);
-            dev["name"] = deviceName;
-            dev["model"] = "Universal ESP8266";
-            dev["configuration_url"] = "http://" + ip;
-            
-            String out;
-            serializeJson(doc, out);
-            pub(topic, out);
-        }
+            String topic;
+            if (v.input) {
+                // бинарный вход (кнопка и т.п.) → binary_sensor
+                // unique_id/топик совпадают с прежними (_button<pin>) — HA-сущность сохраняется
+                topic = "homeassistant/binary_sensor/" + deviceId + "_" + v.kind + String(v.pin) + "/config";
+                doc["unique_id"] = deviceId + "_" + v.kind + String(v.pin);
+                doc["state_topic"] = baseTopic + "/sensor/" + v.id + "/state";
+                doc["payload_on"] = "PRESSED";
+                doc["payload_off"] = "RELEASED";
+            } else {
+                // измерение (temp/hum/co2/...) → sensor
+                if (v.unit.length() == 0) continue;
+                topic = "homeassistant/sensor/" + deviceId + "_sensor_" + v.id + "/config";
+                doc["unique_id"] = deviceId + "_" + (v.kind.length() ? v.kind : String("sensor")) + "_" + v.id;
+                doc["state_topic"] = baseTopic + "/sensor/" + v.id + "/state";
+                doc["unit_of_measurement"] = v.unit;
+                if (v.haClass.length()) doc["device_class"] = v.haClass;
+                doc["state_class"] = "measurement";
+            }
 
-        // DHT влажность → sensor (humidity)
-        for (const auto& sn : g_config.sensorNames) {
-            if (!sn.rom.endsWith("_h")) continue;
-            String topic = "homeassistant/sensor/" + deviceId + "_hum_" + sn.rom + "/config";
-            DynamicJsonDocument doc(512);
-            doc["name"] = sn.name.length() ? sn.name : sn.rom;
-            doc["unique_id"] = deviceId + "_hum_" + sn.rom;
-            doc["state_topic"] = baseTopic + "/sensor/" + sn.rom + "/state";
-            doc["unit_of_measurement"] = "%";
-            doc["device_class"] = "humidity";
-            doc["state_class"] = "measurement";
-            
             JsonObject dev = doc.createNestedObject("device");
             JsonArray ids = dev.createNestedArray("identifiers");
             ids.add(deviceId);
             dev["name"] = deviceName;
             dev["model"] = "Universal ESP8266";
             dev["configuration_url"] = "http://" + ip;
-            
+
             String out;
             serializeJson(doc, out);
             pub(topic, out);
@@ -243,7 +235,8 @@ namespace mqtt {
                     String sname = sensors::getNameByRom(sc.rom);
                     if (sname.length() == 0) sname = sc.rom;
                     String op = sc.mode ? "≤" : "≥";
-                    String unit = (sc.type == "hum") ? "%" : "°C";
+                    String unit = sensors::getUnit(sc.rom);
+                    if (unit.length() == 0) unit = (sc.type == "hum") ? "%" : "°C"; // fallback по конфигу
                     condDesc += sname + " " + op + String(sc.target, 1) + unit;
                 }
             } else if (r.condType == "button" || r.condType == "relay") {
@@ -339,9 +332,9 @@ namespace mqtt {
         publishAllRuleStates();
         for (const auto& ch : g_config.channels) {
             if (ch.type == "relay") publishRelayState(ch.pin, channels::getRelayState(ch.pin));
-            if (ch.type == "button") publishButtonState(ch.pin, channels::getButtonState(ch.pin));
         }
-        publishTemperatures();
+        lastPublished.clear();          // после подключения публикуем все значения заново
+        publishSensorValues(true);      // датчики и бинарные входы (включая кнопки)
     }
 
     // --- Синхронизация состояний (вызывается из process) ---
@@ -387,13 +380,16 @@ namespace mqtt {
             reconnectDelay = RECONNECT_DELAY_MIN_MS; // связь есть — сбрасываем бэкофф
             client.loop();
 
-            // Публикуем температуру с периодом из настроек (по умолчанию 30 с)
+            // Изменения бинарных входов (нажатие/отпускание кнопок) — сразу
+            publishSensorValues(false);
+
+            // Периодическая публикация всех измерений (период из настроек, по умолчанию 30 с)
             static unsigned long lastTempPub = 0;
             uint16_t tempPeriod = g_config.mqttTempPeriod;
             if (tempPeriod < 1) tempPeriod = 1;
             if (millis() - lastTempPub >= (unsigned long)tempPeriod * 1000UL) {
                 lastTempPub = millis();
-                publishTemperatures(); // Вызываем уже существующую функцию
+                publishSensorValues(true);
             }
         }
     }

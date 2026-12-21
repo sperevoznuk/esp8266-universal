@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include <vector>
 
-#define FW_VERSION          "1.0.0-stage3"
+#define FW_VERSION          "1.1"
 #define AP_NAME_PREFIX      "ESP8266-Setup"
 #define WIFI_CHECK_INTERVAL_MS  10000UL
 #define PORTAL_START_TIMEOUT_MS 60000UL 

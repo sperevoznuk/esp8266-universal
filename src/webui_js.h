@@ -6,6 +6,7 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
         let rules = [];
         let sensorNames = [];
         let availableSensors = [];
+        let sensorTypes = [];
         let editChannelIndex = -1;
         let editRuleIndex = -1;
         let wifiSsid = '';
@@ -101,6 +102,30 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
         function getSensorName(rom) {
             const found = sensorNames.find(sn => sn.rom === rom);
             return found ? found.name : '';
+        }
+
+        // --- Метаданные датчиков из реестра прошивки (kind/unit), без анализа суффиксов id ---
+        function sensorLabel(type) {
+            const t = sensorTypes.find(x => x.type === type);
+            return t ? t.label : (type || '');
+        }
+
+        function unitByKind(kind) {
+            return kind === 'hum' ? '%' : '°C';
+        }
+
+        function sensorMeta(rom) {
+            return availableSensors.find(s => s.rom === rom) || null;
+        }
+
+        function sensorUnit(rom) {
+            const m = sensorMeta(rom);
+            return (m && m.unit) ? m.unit : '';
+        }
+
+        function sensorKind(rom, fallback) {
+            const m = sensorMeta(rom);
+            return (m && m.kind) ? m.kind : (fallback || 'temp');
         }
 
         function populateSensorRomDropdown() {
@@ -303,6 +328,25 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             }
         }
 
+        // Типы датчиков приходят из реестра адаптеров прошивки (/api/sensor-types)
+        async function loadSensorTypes() {
+            try {
+                const res = await fetch('/api/sensor-types');
+                sensorTypes = await res.json();
+            } catch (e) {
+                console.error(e);
+                sensorTypes = [];
+            }
+            const sel = document.getElementById('newType');
+            if (!sel) return;
+            const current = sel.value;
+            sel.innerHTML = '<option value="relay">Реле</option><option value="button">Кнопка</option>';
+            sensorTypes.forEach(t => {
+                sel.innerHTML += `<option value="sensor-${t.type}">Датчик (${t.label})</option>`;
+            });
+            if (current) sel.value = current;
+        }
+
         async function loadSensors() {
             const res = await fetch('/api/sensors');
             availableSensors = await res.json();
@@ -342,8 +386,8 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             const chBody = document.querySelector('#channelsTable tbody');
             chBody.innerHTML = '';
             channels.forEach((ch, i) => {
-                const typeLabel = ch.type === 'sensor' 
-                    ? (ch.sensorType === 'dht11' ? 'DHT11' : ch.sensorType === 'dht22' ? 'DHT22' : 'DS18B20')
+                const typeLabel = ch.type === 'sensor'
+                    ? sensorLabel(ch.sensorType)
                     : ({relay:'Реле', button:'Кнопка'}[ch.type] || ch.type);
                 chBody.innerHTML += `<tr>
                     <td>
@@ -363,7 +407,7 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                     condStr = (r.sensors || []).map((s, idx) => {
                         const sname = getSensorName(s.rom);
                         const modeOp = s.mode ? '≤' : '≥';
-                        const unit = s.type === 'hum' ? '%' : '°C';
+                        const unit = sensorUnit(s.rom) || unitByKind(s.type || 'temp');
                         return `${sname || s.rom} ${modeOp}${Number(s.target).toFixed(1)}${unit} (h:${Number(s.hysteresis).toFixed(1)})`;
                     }).join(combineLabel);
                 } else {
@@ -412,9 +456,10 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             let html = '';
             for (let i = 0; i < saved.length; i++) {
                 const srcVal = saved[i] ? saved[i].source : '';
-                const isHum = isSensor && srcVal && srcVal.endsWith('_h');
-                const targetLabel = isHum ? 'Цель %' : 'Цель °C';
-                const hystLabel = isHum ? 'Гистерезис %' : 'Гистерезис °C';
+                const srcKind = (saved[i] && saved[i].type) ? saved[i].type : 'temp';
+                const unit = isSensor ? (sensorUnit(srcVal) || unitByKind(srcKind)) : '';
+                const targetLabel = 'Цель ' + unit;
+                const hystLabel = 'Гистерезис ' + unit;
                 html += `<div class="row source-row" data-idx="${i}">
                     <div class="col"><select id="srcSel${i}" class="src-sel" onchange="updateSensorLabels(${i})"></select></div>
                     ${isSensor ? `
@@ -441,7 +486,7 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                 if (isSensor) {
                     availableSensors.forEach(sn => {
                         const sname = getSensorName(sn.rom) || sn.rom;
-                        sel.innerHTML += `<option value="${sn.rom}">${sname} (${sn.t}°C)</option>`;
+                        sel.innerHTML += `<option value="${sn.rom}">${sname} (${sn.t}${sn.unit || ''})</option>`;
                     });
                 } else {
                     channels.filter(c => c.type === type).forEach(c => {
@@ -468,16 +513,15 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
         function updateSensorLabels(idx) {
             const sel = document.getElementById(`srcSel${idx}`);
             if (!sel) return;
-            const val = sel.value;
-            const isHum = val.endsWith('_h');
+            const unit = sensorUnit(sel.value) || '°C';
             const tInp = document.getElementById(`srcTarget${idx}`);
             const hInp = document.getElementById(`srcHyst${idx}`);
-            if (tInp) tInp.placeholder = isHum ? 'Цель %' : 'Цель °C';
-            if (hInp) hInp.placeholder = isHum ? 'Гистерезис %' : 'Гистерезис °C';
+            if (tInp) tInp.placeholder = 'Цель ' + unit;
+            if (hInp) hInp.placeholder = 'Гистерезис ' + unit;
         }
 
         function getSensorTypeByRom(rom) {
-            return rom.endsWith('_h') ? 'hum' : 'temp';
+            return sensorKind(rom, 'temp');
         }
 
         function collectSourceRowValues() {
@@ -990,13 +1034,12 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                 data.sensors.sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id, 'ru'));
                 data.sensors.forEach(s => {
                     const sname = s.name || '';
-                    const isHumidity = s.id.endsWith('_h');
-                    const unit = isHumidity ? '%' : '°C';
-                    const val = isHumidity ? s.h : s.t;
+                    const unit = s.unit || '°C';
+                    const val = s.t;
                     if (sname) {
                         html += `<div class="status-item"><span><b>${sname}</b><br><span style="font-size:11px;color:#999;font-family:monospace;">${s.id}</span>: ${val}${unit}</span></div>`;
                     } else {
-                        html += `<div class="status-item"><span><b>${isHumidity ? s.id : s.id}</b>: ${val}${unit}</span></div>`;
+                        html += `<div class="status-item"><span><b>${s.id}</b>: ${val}${unit}</span></div>`;
                     }
                 });
                 document.getElementById('sensorStatus').innerHTML = html || '<i>Нет датчиков</i>';
@@ -1099,6 +1142,7 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
         }
 
         window.onload = async () => {
+            await loadSensorTypes();
             await loadSensors();
             await loadConfig();
             setInterval(updateStatus, 4000);

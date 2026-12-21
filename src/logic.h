@@ -7,19 +7,12 @@
 
 namespace logic {
 
-    // Оценка одного датчика с собственным гистерезисом
+    // Оценка одного датчика с собственным гистерезисом.
+    // Не зависит от типа датчика: реестр отдаёт значение по id (NAN = нет данных).
     inline bool evaluateSensorCond(SensorCondition& sc) {
-        float val;
-        if (sc.type == "hum") {
-            val = sensors::getHumidityByRom(sc.rom);
-            if (val < 0.0) {
-                return true; // FAILSAFE
-            }
-        } else {
-            val = sensors::getTempByRom(sc.rom);
-            if (val == -127.0) {
-                return true; // FAILSAFE
-            }
+        float val = sensors::getValue(sc.rom);
+        if (isnan(val)) {
+            return true; // FAILSAFE: датчик недоступен
         }
 
         if (sc.mode) {
@@ -59,12 +52,12 @@ namespace logic {
         else if (r.condType == "button") {
             if (isOr) {
                 for (uint8_t pin : r.sourcePins) {
-                    if (channels::getButtonState(pin)) return true;
+                    if (sensors::buttonPressed(pin)) return true;
                 }
                 return false;
             } else {
                 for (uint8_t pin : r.sourcePins) {
-                    if (!channels::getButtonState(pin)) return false;
+                    if (!sensors::buttonPressed(pin)) return false;
                 }
                 return !r.sourcePins.empty();
             }

@@ -4,7 +4,7 @@
 
 // Округление float до 2 знаков после запятой — для строкового вывода (ArduinoJson)
 inline String fmt2(float val) {
-    char buf[8];
+    char buf[16];
     snprintf(buf, sizeof(buf), "%.2f", val);
     return String(buf);
 }

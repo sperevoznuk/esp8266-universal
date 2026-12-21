@@ -23,6 +23,7 @@
 - **Плата:** NodeMCU v2 (ESP8266)
 - **Фреймворк:** Arduino (PlatformIO)
 - **Датчики:** DS18B20 (OneWire, DallasTemperature), DHT11/DHT22 (Adafruit DHT)
+- **Архитектура датчиков:** Sensor Adapter Pattern — каждый тип датчика отдельным файлом в `src/sensors/` (DS18B20, DHT11/22, кнопка как бинарный вход), новый датчик не затрагивает правила/MQTT/UI (см. [PLAN_SENSOR_ADAPTER.md](PLAN_SENSOR_ADAPTER.md))
 - **JSON:** ArduinoJson 6
 - **MQTT:** PubSubClient
 - **Файловая система:** LittleFS

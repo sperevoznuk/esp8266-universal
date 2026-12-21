@@ -40,13 +40,18 @@ namespace api {
     // Отвечает тем же форматом, что и GET /api/sensors.
     inline void handleApiSensorsRescan() {
         int found = sensors::rescanAll(true);
-        logf("Рескан датчиков по запросу: найдено 1-Wire устройств = %d", found);
+        logf("Рескан датчиков по запросу: найдено устройств = %d", found);
         DynamicJsonDocument doc(2048);
         JsonArray arr = doc.to<JsonArray>();
         sensors::listAll(arr);
         String out;
         serializeJson(doc, out);
         server.send(200, "application/json", out);
+    }
+
+    // Список доступных типов датчиков (из реестра адаптеров) — для выпадающего списка в UI
+    inline void handleApiSensorTypes() {
+        server.send(200, "application/json", sensors::typesJson());
     }
 
     // --- Конфиг ---
@@ -195,7 +200,7 @@ namespace api {
         for (auto& ch : g_config.channels) {
             if (ch.type == "button") {
                 JsonObject b = buttons.createNestedObject();
-                b["pin"] = ch.pin; b["pressed"] = channels::getButtonState(ch.pin); b["name"] = ch.name;
+                b["pin"] = ch.pin; b["pressed"] = sensors::buttonPressed(ch.pin); b["name"] = ch.name;
             }
         }
         
@@ -232,19 +237,18 @@ namespace api {
             } else if (ch.type == "button") {
                 JsonObject o = sArr.createNestedObject();
                 o["name"] = ch.name.length() > 0 ? ch.name : "D" + String(ch.pin);
-                o["value"] = channels::getButtonState(ch.pin);
+                o["value"] = sensors::buttonPressed(ch.pin);
                 o["type"] = "button";
             }
         }
-        for (const auto& kv : sensors::tempCache) {
-            float temp = kv.second;
-            if (temp != -127.0) {
-                JsonObject o = sArr.createNestedObject();
-                String sn = sensors::getNameByRom(kv.first);
-                o["name"] = sn.length() > 0 ? sn : kv.first;
-                o["value"] = temp;
-                o["type"] = "temperature";
-            }
+        // FROZEN: минимальная адаптация под реестр датчиков (SensorValue)
+        for (const auto& v : sensors::values) {
+            if (!v.valid || v.kind != "temp") continue;
+            JsonObject o = sArr.createNestedObject();
+            String sn = sensors::getNameByRom(v.id);
+            o["name"] = sn.length() > 0 ? sn : v.id;
+            o["value"] = v.value;
+            o["type"] = "temperature";
         }
         
         JsonArray rArr = doc.createNestedArray("rules");

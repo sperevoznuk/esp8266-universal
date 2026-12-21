@@ -39,6 +39,7 @@ void setup() {
     server.on("/api/config", HTTP_POST, api::handleSaveConfig);
     server.on("/api/sensors", HTTP_GET, api::handleGetSensors);
     server.on("/api/sensors/rescan", HTTP_POST, api::handleApiSensorsRescan);
+    server.on("/api/sensor-types", HTTP_GET, api::handleApiSensorTypes);
     server.on("/api/status", HTTP_GET, api::handleApiStatus);
     server.on("/api/telemetry", HTTP_GET, api::handleApiTelemetry);
     server.on("/api/relay", HTTP_POST, api::handleApiRelay);

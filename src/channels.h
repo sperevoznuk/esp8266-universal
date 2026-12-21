@@ -23,11 +23,8 @@ namespace channels {
                 // ВАЖНО: Принудительно выключаем реле при старте (с учетом Active LOW)
                 setRelay(ch.pin, false);
                 logf("Реле на пине %d инициализировано (ВЫКЛ)", ch.pin);
-            } 
-            else if (ch.type == "button") {
-                pinMode(ch.pin, INPUT_PULLUP);
-                logf("Кнопка на пине %d инициализирована", ch.pin);
             }
+            // Кнопки и датчики инициализируются адаптерами в sensors::begin()
         }
     }
 
@@ -47,10 +44,6 @@ namespace channels {
     }
 
     inline bool getRelayState(uint8_t pin) {
-        return digitalRead(pin) == LOW; 
-    }
-
-    inline bool getButtonState(uint8_t pin) {
         return digitalRead(pin) == LOW; 
     }
 }
