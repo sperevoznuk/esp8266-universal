@@ -266,6 +266,9 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
                     <div class="col"><label>Пользователь (опционально)</label><input type="text" id="mqttUser" placeholder="mqtt"></div>
                     <div class="col"><label>Пароль</label><input type="password" id="mqttPass" placeholder="******"></div>
                 </div>
+                <div class="row">
+                    <div class="col"><label>Период публикации температур (сек)</label><input type="number" id="mqttTempPeriod" min="1" max="3600" placeholder="30" value="30"></div>
+                </div>
                 <button onclick="saveMqttSettings()" style="background:#17a2b8;width:100%;">💾 Сохранить MQTT</button>
             </div>
         </div>

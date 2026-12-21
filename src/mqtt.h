@@ -16,6 +16,9 @@ namespace mqtt {
     inline String baseTopic = "";
     inline String deviceId = "";
     inline unsigned long lastReconnectAttempt = 0;
+    inline const unsigned long RECONNECT_DELAY_MIN_MS = 5000UL;   // 5 с
+    inline const unsigned long RECONNECT_DELAY_MAX_MS = 60000UL;  // 60 с
+    inline unsigned long reconnectDelay = RECONNECT_DELAY_MIN_MS;
 
     // Forward declarations
     inline void syncStates();
@@ -369,19 +372,26 @@ namespace mqtt {
    // Внутри namespace mqtt
     inline void process() {
         if (!g_config.mqttEnabled) return;
-        
+
         if (!client.connected()) {
             unsigned long now = millis();
-            if (now - lastReconnectAttempt > 5000) {
-                lastReconnectAttempt = now;
+            if (now - lastReconnectAttempt >= reconnectDelay) {
                 connect();
+                // Отсчёт следующей попытки — от КОНЦА текущей (connect() блокирующий)
+                lastReconnectAttempt = millis();
+                // Экспоненциальный бэкофф: 5 -> 10 -> 20 -> 40 -> 60 с
+                reconnectDelay *= 2;
+                if (reconnectDelay > RECONNECT_DELAY_MAX_MS) reconnectDelay = RECONNECT_DELAY_MAX_MS;
             }
         } else {
+            reconnectDelay = RECONNECT_DELAY_MIN_MS; // связь есть — сбрасываем бэкофф
             client.loop();
-            
-            // Публикуем температуру раз в 5 секунд
+
+            // Публикуем температуру с периодом из настроек (по умолчанию 30 с)
             static unsigned long lastTempPub = 0;
-            if (millis() - lastTempPub > 5000) {
+            uint16_t tempPeriod = g_config.mqttTempPeriod;
+            if (tempPeriod < 1) tempPeriod = 1;
+            if (millis() - lastTempPub >= (unsigned long)tempPeriod * 1000UL) {
                 lastTempPub = millis();
                 publishTemperatures(); // Вызываем уже существующую функцию
             }

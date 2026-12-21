@@ -54,6 +54,7 @@ struct Config {
     String deviceName;
     String serverUrl;
     uint16_t period = 0; // 0 = ручной режим (автоотправка отключена), иначе период в секундах
+    uint16_t mqttTempPeriod = 30; // период публикации температур в MQTT, сек (1..3600)
     uint32_t configVersion = 0;
 
     bool mqttEnabled = false;

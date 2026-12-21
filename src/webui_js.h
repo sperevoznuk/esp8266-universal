@@ -51,7 +51,8 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                 mqttServer: document.getElementById('mqttServer').value.trim(),
                 mqttPort: parseInt(document.getElementById('mqttPort').value) || 1883,
                 mqttUser: document.getElementById('mqttUser').value.trim(),
-                mqttPass: document.getElementById('mqttPass').value
+                mqttPass: document.getElementById('mqttPass').value,
+                mqttTempPeriod: parseInt(document.getElementById('mqttTempPeriod').value) || 30
             };
         }
 
@@ -234,6 +235,7 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             if (data.mqttPort) document.getElementById('mqttPort').value = data.mqttPort;
             if (data.mqttUser) document.getElementById('mqttUser').value = data.mqttUser;
             if (data.mqttPass) document.getElementById('mqttPass').value = data.mqttPass;
+            if (data.mqttTempPeriod !== undefined) document.getElementById('mqttTempPeriod').value = data.mqttTempPeriod;
 
             renderTables();
             populatePinDropdown();
@@ -912,7 +914,8 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                         mqttServer: config.mqttServer,
                         mqttPort: config.mqttPort,
                         mqttUser: config.mqttUser,
-                        mqttPass: config.mqttPass
+                        mqttPass: config.mqttPass,
+                        mqttTempPeriod: config.mqttTempPeriod
                     })
                 });
                 if (res.ok) alert("Конфиг загружен! Перезагрузка...");
@@ -922,9 +925,15 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             }
         }
 
+        let statusInFlight = false;
+
         async function updateStatus() {
+            if (statusInFlight) return; // предыдущий запрос ещё выполняется — не копим очередь
+            statusInFlight = true;
+            const ctrl = new AbortController();
+            const abortTimer = setTimeout(() => ctrl.abort(), 3500);
             try {
-                const res = await fetch('/api/status');
+                const res = await fetch('/api/status', { signal: ctrl.signal });
                 const data = await res.json();
 
                 if (data.fw) document.getElementById('fwVersion').value = data.fw;
@@ -1007,7 +1016,12 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                     }
                 }
 
-            } catch (e) { console.error(e); }
+            } catch (e) {
+                if (e.name !== 'AbortError') console.error(e);
+            } finally {
+                clearTimeout(abortTimer);
+                statusInFlight = false;
+            }
         }
 
         async function toggleRelay(pin, state) {

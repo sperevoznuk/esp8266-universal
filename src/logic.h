@@ -12,43 +12,29 @@ namespace logic {
         float val;
         if (sc.type == "hum") {
             val = sensors::getHumidityByRom(sc.rom);
-            logf("DEBUG: sensorCond type=hum rom=%s val=%.1f target=%.1f hyst=%.1f mode=%d active=%d", 
-                sc.rom.c_str(), val, sc.target, sc.hysteresis, sc.mode, sc.active);
             if (val < 0.0) {
-                logf("DEBUG: sensorCond FAILSAFE (val<0) -> true");
-                return true;
+                return true; // FAILSAFE
             }
         } else {
             val = sensors::getTempByRom(sc.rom);
-            logf("DEBUG: sensorCond type=temp rom=%s val=%.1f target=%.1f hyst=%.1f mode=%d active=%d", 
-                sc.rom.c_str(), val, sc.target, sc.hysteresis, sc.mode, sc.active);
             if (val == -127.0) {
-                logf("DEBUG: sensorCond FAILSAFE (val=-127) -> true");
-                return true;
+                return true; // FAILSAFE
             }
         }
 
         if (sc.mode) {
             // "≤" режим: включает когда val опустилась до target-hyst, выключает когда val поднялась до target+hyst
             if (sc.active) {
-                bool result = val < (sc.target + sc.hysteresis);
-                logf("DEBUG: sensorCond result=%d (active, val < target+hyst)", result);
-                return result;
+                return val < (sc.target + sc.hysteresis);
             } else {
-                bool result = val <= (sc.target - sc.hysteresis);
-                logf("DEBUG: sensorCond result=%d (inactive, val <= target-hyst)", result);
-                return result;
+                return val <= (sc.target - sc.hysteresis);
             }
         } else {
             // "≥" режим: включает когда val поднялась до target+hyst, выключает когда val опустилась до target-hyst
             if (sc.active) {
-                bool result = val > (sc.target - sc.hysteresis);
-                logf("DEBUG: sensorCond result=%d (active, val > target-hyst)", result);
-                return result;
+                return val > (sc.target - sc.hysteresis);
             } else {
-                bool result = val >= (sc.target + sc.hysteresis);
-                logf("DEBUG: sensorCond result=%d (inactive, val >= target+hyst)", result);
-                return result;
+                return val >= (sc.target + sc.hysteresis);
             }
         }
     }

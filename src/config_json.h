@@ -22,6 +22,7 @@ namespace configJson {
         doc["mqttPort"]    = cfg.mqttPort;
         doc["mqttUser"]    = cfg.mqttUser;
         doc["mqttPass"]    = cfg.mqttPass;
+        doc["mqttTempPeriod"] = cfg.mqttTempPeriod;
 
         if (includeWifi) {
             struct station_config conf;
@@ -92,6 +93,9 @@ namespace configJson {
         cfg.mqttPort    = doc["mqttPort"]    | 1883;
         cfg.mqttUser    = doc["mqttUser"]    | "";
         cfg.mqttPass    = doc["mqttPass"]    | "";
+        cfg.mqttTempPeriod = doc["mqttTempPeriod"] | 30;
+        if (cfg.mqttTempPeriod < 1) cfg.mqttTempPeriod = 1;
+        if (cfg.mqttTempPeriod > 3600) cfg.mqttTempPeriod = 3600;
 
         cfg.channels.clear();
         for (JsonObjectConst c : doc["channels"].as<JsonArrayConst>()) {
