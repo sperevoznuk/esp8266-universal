@@ -1,7 +1,7 @@
 #pragma once
 
 const char WEBUI_JS[] PROGMEM = R"rawliteral(
-  const pinNames = {5:"D1", 4:"D2", 0:"D3", 2:"D4", 14:"D5", 12:"D6", 13:"D7"};
+  const pinNames = {16:"D0", 5:"D1", 4:"D2", 0:"D3", 2:"D4", 14:"D5", 12:"D6", 13:"D7"};
         let channels = [];
         let rules = [];
         let sensorNames = [];

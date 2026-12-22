@@ -28,6 +28,10 @@ public:
         (void)subtype; // тип уже проверен реестром ("button")
         _pin = pin;
         pinMode(pin, INPUT_PULLUP);
+        if (pin == 16) {
+            // GPIO16 (D0) не имеет встроенной подтяжки — INPUT_PULLUP на нём не работает
+            logf("ВНИМАНИЕ: GPIO16 (D0) без встроенной подтяжки — кнопке нужен внешний резистор (10к) к 3.3В");
+        }
         _state = (digitalRead(pin) == LOW);
         _raw = _state;
         _rawChangedAt = millis();

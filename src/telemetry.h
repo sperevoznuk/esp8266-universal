@@ -18,11 +18,12 @@ namespace telemetry {
         String json = "{\"sensors\":[";
         bool first = true;
         
-        // Каналы: relay/button → id = D1-D7, value = 1/0
+        // Каналы: relay/button → id = D0-D7, value = 1/0
         for (auto& ch : g_config.channels) {
             if (ch.type == "sensor") continue;
             String id;
             switch (ch.pin) {
+                case 16: id = "D0"; break;
                 case 5: id = "D1"; break;
                 case 4: id = "D2"; break;
                 case 0: id = "D3"; break;

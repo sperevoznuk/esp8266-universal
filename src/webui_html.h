@@ -45,6 +45,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
                     <option value="button">Кнопка</option>
                 </select></div>
                 <div class="col"><select id="newPin">
+                    <option value="16">D0 (GPIO16)</option>
                     <option value="5">D1 (GPIO5)</option>
                     <option value="4">D2 (GPIO4)</option>
                     <option value="0">D3 (GPIO0)</option>
