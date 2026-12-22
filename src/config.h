@@ -11,19 +11,22 @@
 #define MAX_RULES           16
 #define MAX_CASCADE_DEPTH   3
 
+// Сырая метка сборки: "Mmm dd yyyy HH:MM:SS" (строкой попадает в прошивку — по ней видно сборку)
+#define FW_BUILD_STAMP      __DATE__ " " __TIME__
+
 // Тег сборки прошивки из __DATE__/__TIME__: "YYYYMMDD-HHMM"
 // Нужен, чтобы по версии в логе/UI и по имени файла конфига было понятно, от какой сборки он снят.
 inline String fwBuildTag() {
     static const char months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
-    const char* d = __DATE__; // "Mmm dd yyyy"
-    const char* t = __TIME__; // "HH:MM:SS"
+    const char* s = FW_BUILD_STAMP; // "Mmm dd yyyy HH:MM:SS"
     int m = 1;
     for (int i = 0; i < 12; i++) {
-        if (d[0] == months[i * 3] && d[1] == months[i * 3 + 1] && d[2] == months[i * 3 + 2]) { m = i + 1; break; }
+        if (s[0] == months[i * 3] && s[1] == months[i * 3 + 1] && s[2] == months[i * 3 + 2]) { m = i + 1; break; }
     }
-    int day = (d[4] == ' ') ? (d[5] - '0') : ((d[4] - '0') * 10 + (d[5] - '0'));
+    int day = (s[4] == ' ') ? (s[5] - '0') : ((s[4] - '0') * 10 + (s[5] - '0'));
+    const char* t = s + 12; // "HH:MM:SS"
     char buf[16];
-    snprintf(buf, sizeof(buf), "%s%02d%02d-%c%c%c%c", d + 7, m, day, t[0], t[1], t[3], t[4]);
+    snprintf(buf, sizeof(buf), "%.4s%02d%02d-%c%c%c%c", s + 7, m, day, t[0], t[1], t[3], t[4]);
     return String(buf);
 }
 
