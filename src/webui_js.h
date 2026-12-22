@@ -941,14 +941,35 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
             }
         }
 
+        // Безопасное имя файла: убираем запрещённые символы и пробелы
+        function sanitizeFileName(s) {
+            return String(s || '').trim()
+                .replace(/[\\/:*?"<>|\s]+/g, '_')
+                .replace(/_+/g, '_')
+                .replace(/^_+|_+$/g, '');
+        }
+
         async function downloadConfig() {
             const res = await fetch('/api/config');
             const data = await res.json();
+
+            // Версия прошивки (с датой сборки) и MAC — из /api/status
+            let fw = '';
+            let mac = '';
+            try {
+                const st = await (await fetch('/api/status')).json();
+                fw = st.fw ? (st.fw + (st.fwBuild ? '-' + st.fwBuild : '')) : '';
+                mac = String(st.mac || '').replace(/:/g, '').toLowerCase();
+            } catch (e) { console.error(e); }
+
+            // Имя устройства; если не задано — MAC
+            const dev = sanitizeFileName(data.deviceName) || (mac || 'esp8266');
+
             const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'esp_config.json';
+            a.download = 'esp_config_' + dev + (fw ? '_' + fw : '') + '.json';
             a.click();
             URL.revokeObjectURL(url);
         }
@@ -1000,7 +1021,7 @@ const char WEBUI_JS[] PROGMEM = R"rawliteral(
                 const res = await fetch('/api/status', { signal: ctrl.signal });
                 const data = await res.json();
 
-                if (data.fw) document.getElementById('fwVersion').value = data.fw;
+                if (data.fw) document.getElementById('fwVersion').value = data.fwFull || (data.fw + (data.fwBuild ? ' (' + data.fwBuild + ')' : ''));
 
                 if (data.rules) {
                     data.rules.forEach((r, i) => {

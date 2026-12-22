@@ -22,7 +22,7 @@ ESP8266HTTPUpdateServer httpUpdater(true);
 void setup() {
     Serial.begin(115200);
     delay(200);
-    logf("=== Universal ESP8266 Firmware %s ===", FW_VERSION);
+    logf("=== Universal ESP8266 Firmware %s ===", fwVersionFull().c_str());
     
     storage::begin();
     channels::apply();

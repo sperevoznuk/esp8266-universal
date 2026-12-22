@@ -165,6 +165,8 @@ namespace api {
     inline void handleApiStatus() {
         DynamicJsonDocument doc(2048);
         doc["fw"] = FW_VERSION;
+        doc["fwBuild"] = fwBuildTag();   // дата+время сборки: "YYYYMMDD-HHMM"
+        doc["fwFull"] = fwVersionFull(); // "1.1 (20261222-0315)"
         
         // Wi-Fi информация
         if (WiFi.status() == WL_CONNECTED) {

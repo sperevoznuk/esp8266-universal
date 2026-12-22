@@ -1,13 +1,41 @@
 #pragma once
 #include <Arduino.h>
 #include <vector>
+#include <stdio.h>
 
 #define FW_VERSION          "1.1"
+// Дата/время сборки берутся автоматически из __DATE__/__TIME__ (см. fwBuildTag())
 #define AP_NAME_PREFIX      "ESP8266-Setup"
 #define WIFI_CHECK_INTERVAL_MS  10000UL
 #define PORTAL_START_TIMEOUT_MS 60000UL 
 #define MAX_RULES           16
 #define MAX_CASCADE_DEPTH   3
+
+// Тег сборки прошивки из __DATE__/__TIME__: "YYYYMMDD-HHMM"
+// Нужен, чтобы по версии в логе/UI и по имени файла конфига было понятно, от какой сборки он снят.
+inline String fwBuildTag() {
+    static const char months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    const char* d = __DATE__; // "Mmm dd yyyy"
+    const char* t = __TIME__; // "HH:MM:SS"
+    int m = 1;
+    for (int i = 0; i < 12; i++) {
+        if (d[0] == months[i * 3] && d[1] == months[i * 3 + 1] && d[2] == months[i * 3 + 2]) { m = i + 1; break; }
+    }
+    int day = (d[4] == ' ') ? (d[5] - '0') : ((d[4] - '0') * 10 + (d[5] - '0'));
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%s%02d%02d-%c%c%c%c", d + 7, m, day, t[0], t[1], t[3], t[4]);
+    return String(buf);
+}
+
+// Полная версия для логов/UI: "1.1 (20261222-0315)"
+inline String fwVersionFull() {
+    return String(FW_VERSION) + " (" + fwBuildTag() + ")";
+}
+
+// Версия для имени файла: "1.1-20261222-0315"
+inline String fwVersionFile() {
+    return String(FW_VERSION) + "-" + fwBuildTag();
+}
 
 struct Channel {
     String type; // "relay", "button", "sensor"
