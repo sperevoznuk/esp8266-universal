@@ -208,6 +208,13 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
                 </div>
                 <div class="row">
                     <div class="col">
+                        <label>Этикетка устройства для печати</label>
+                        <button onclick="downloadLabelPdf()" style="background:#17a2b8;">🏷 Скачать этикетку (PDF)</button>
+                        <p style="font-size:12px;color:#888;margin:5px 0 0 0;">PDF шириной 90 мм, высота — по содержимому. Печать: масштаб 100%, без полей.</p>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col">
                         <label>Загрузить конфиг с компьютера</label>
                         <input type="file" id="configFileInput" accept=".json">
                         <button onclick="uploadConfig()" style="background:#ffc107;color:#000;">📤 Загрузить и применить</button>
@@ -275,6 +282,7 @@ const char INDEX_HTML[] PROGMEM = R"rawliteral(
     </div>
     <div class="toast-container" id="toastContainer"></div>
 
+    <script src="/label.js"></script>
     <script src="/app.js"></script>
 </body>
 </html>

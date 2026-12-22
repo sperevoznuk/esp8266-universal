@@ -25,6 +25,16 @@ namespace api {
     inline void handleAppJs() {
         server.send_P(200, "application/javascript", WEBUI_JS);
     }
+
+    // JS генератора PDF-этикетки (вкладка «Конфиг»)
+    inline void handleLabelJs() {
+        server.send_P(200, "application/javascript", WEBUI_LABEL_JS);
+    }
+
+    // Шрифтовой ассет этикетки: метрики + таблица Unicode->GID/ширина + TrueType subset
+    inline void handleLabelFont() {
+        server.send_P(200, "application/octet-stream", (PGM_P)LABEL_FONT_BIN, LABEL_FONT_BIN_LEN);
+    }
      
     // --- Датчики ---
     inline void handleGetSensors() {

@@ -35,6 +35,8 @@ void setup() {
     server.on("/", api::handleRoot);
     server.on("/style.css", HTTP_GET, api::handleStyleCss); 
     server.on("/app.js", HTTP_GET, api::handleAppJs);        
+    server.on("/label.js", HTTP_GET, api::handleLabelJs);
+    server.on("/label-font.bin", HTTP_GET, api::handleLabelFont);
     server.on("/api/config", HTTP_GET, api::handleGetConfig);
     server.on("/api/config", HTTP_POST, api::handleSaveConfig);
     server.on("/api/sensors", HTTP_GET, api::handleGetSensors);
